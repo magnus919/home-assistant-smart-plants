@@ -582,7 +582,9 @@ describe("photos in the care history", () => {
     const chips = [...root(panel).querySelectorAll(".fchip")].map(chip => chip.textContent?.trim());
     expect(chips.at(-1)).toBe("With photos");
     await click(panel, "With photos");
-    expect(root(panel).querySelectorAll(".care-history .li")).toHaveLength(1);
+    // The photo filter shows the timeline, with the same options per entry.
+    expect(root(panel).querySelectorAll(".care-history .li")).toHaveLength(0);
+    expect(root(panel).querySelectorAll(".care-history .tl-entry")).toHaveLength(1);
     const item = [...root(panel).querySelectorAll<HTMLElement>("ha-dropdown-item")].find(i => i.getAttribute("value") === "add_photos")!;
     expect(item.hasAttribute("disabled")).toBe(false);
     expect([...item.parentElement!.querySelectorAll("ha-dropdown-item")][0]).toBe(item);
@@ -627,6 +629,107 @@ describe("photos in the care history", () => {
     expect([...shadow.querySelectorAll("ha-dropdown-item")].map(item => item.textContent?.trim())).toEqual(["Download", "Remove photo"]);
     shadow.querySelector<HTMLButtonElement>("button[aria-label='Close photo']")!.click(); await settle(panel);
     expect(root(panel).querySelector("sp-photo-viewer")).toBeNull();
+  });
+});
+
+describe("the care timeline", () => {
+  const OTHER = "0a3ad4c1-3a3b-4d1c-9fd3-2f3c7c0f4a11";
+  const PLAIN = "1b4be5d2-4b4c-4e2d-8fae-3f4d8d1f5b22";
+  const events = () => [
+    careEvent({ photos: [hex(1), hex(2)] }),
+    careEvent({ id: PLAIN, kind: "watering", occurred_at: "2026-11-05T09:00:00+01:00", local_date: "2026-11-05", payload: { note: null } }),
+    careEvent({ id: OTHER, kind: "note", occurred_at: "2026-10-20T18:30:00+02:00", local_date: "2026-10-20", payload: { text: "New leaf" }, photos: [hex(3)] }),
+  ];
+  const photos = { [hex(1)]: meta(1), [hex(2)]: meta(2), [hex(3)]: meta(3) };
+  async function openTimeline() {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    const backend = photoBackend(events(), photos);
+    backend.plant.acquired_at = "2025-08-01T00:00:00.000Z";
+    const panel = await mount(backend.h);
+    await click(panel, "Aloe"); await click(panel, "Care"); await click(panel, "With photos");
+    return { panel, ...backend };
+  }
+
+  it("shows the entries with photos by month and day, with the plant's age and the entry's options", async () => {
+    const { panel } = await openTimeline();
+    const tl = root(panel).querySelector(".care-history .tl")!;
+    expect([...tl.querySelectorAll(".tl-month-h")].map(h => [h.getAttribute("aria-level"), h.textContent?.trim()])).toEqual([["4", "November 2026"], ["4", "October 2026"]]);
+    expect([...tl.querySelectorAll(".tl-day-h")].map(h => h.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Thu, Nov 12 · 1 y 3 m", "Tue, Oct 20 · 1 y 2 m"]);
+    expect([...tl.querySelectorAll(".tl-entry")].map(e => e.querySelector(".tl-title")?.textContent)).toEqual(["Repotting", "Note"]);
+    // The plain watering has no photo, so it isn't shown; one row per day, so no times.
+    expect(tl.querySelector("time")).toBeNull();
+    expect(tl.querySelector(".tl-note")?.textContent).toBe("Fresh soil");
+    expect(tl.querySelectorAll(".tl-photos button")).toHaveLength(3);
+    expect(tl.querySelector(".tl-photos")!.classList.contains("n2")).toBe(true);
+    expect(tl.querySelectorAll(".tl-entry button[aria-label^='Options for']")).toHaveLength(2);
+    // Back to All: the list again.
+    await click(panel, "All");
+    expect(root(panel).querySelector(".care-history .tl")).toBeNull();
+    expect(root(panel).querySelectorAll(".care-history .li")).toHaveLength(3);
+  });
+
+  it("pages through every photo of the timeline in the viewer, with a strip", async () => {
+    const { panel } = await openTimeline();
+    root(panel).querySelectorAll<HTMLButtonElement>(".tl-photos button")[1]!.click(); await settle(panel);
+    const viewer = root(panel).querySelector("sp-photo-viewer")!;
+    await settle(viewer);
+    const shadow = viewer.shadowRoot!;
+    expect(shadow.querySelector(".position")?.textContent).toBe("Photo 2 of 3");
+    expect(shadow.querySelector(".meta")?.textContent).toBe("Aloe · 1 y 3 m");
+    const strip = [...shadow.querySelectorAll<HTMLButtonElement>(".strip button")];
+    expect(strip.map(b => b.getAttribute("aria-current"))).toEqual(["false", "true", "false"]);
+    expect(shadow.querySelector(".strip")?.getAttribute("aria-label")).toBe("All photos in this view");
+    shadow.querySelector("dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); await settle(viewer);
+    expect(shadow.querySelector("h2")?.textContent).toBe("Note · Oct 20, 2026");
+    expect(shadow.querySelector(".caption")?.textContent).toBe("New leaf");
+    expect([...shadow.querySelectorAll("ha-dropdown-item")].map(item => item.textContent?.trim())).toEqual(["Download", "Remove photo"]);
+    // One tab stop in the strip: the shown photo.
+    expect(strip.map(b => b.getAttribute("tabindex"))).toEqual(["-1", "-1", "0"]);
+    // A page re-render with the same photos leaves a scrolled strip alone.
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    panel.requestUpdate(); await settle(panel); await settle(viewer);
+    expect(scroll).not.toHaveBeenCalled();
+    scroll.mockRestore();
+    strip[0]!.click(); await settle(viewer); await settle(viewer);
+    expect(shadow.querySelector(".position")?.textContent).toBe("Photo 1 of 3");
+    expect(shadow.activeElement).toBe(strip[0]);
+    // Paging by key from the strip takes focus along.
+    shadow.querySelector("dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); await settle(viewer); await settle(viewer);
+    expect(shadow.activeElement).toBe(strip[2]);
+    strip[0]!.click(); await settle(viewer); await settle(viewer);
+    shadow.querySelector<HTMLButtonElement>("button[aria-label='Close photo']")!.click(); await settle(panel); await settle(panel);
+    expect(root(panel).querySelector("sp-photo-viewer")).toBeNull();
+    // Focus lands on the photo shown last.
+    expect(root(panel).activeElement?.getAttribute("data-photo")).toBe(hex(1));
+  });
+
+  it("stays open on the next photo when one is removed, and goes back to the list when the last is gone", async () => {
+    let remaining = [hex(2)];
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    const { panel, plant } = await openTimeline();
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== "DELETE") return new Promise<Response>(() => undefined);
+      const event = remaining.length ? careEvent({ photos: remaining }) : careEvent();
+      plant.revision++;
+      return Promise.resolve(Response.json({ plant: { ...structuredClone(sample), revision: plant.revision, care_events: [event] }, event, care_photos: {} }));
+    }));
+    root(panel).querySelectorAll<HTMLButtonElement>(".tl-photos button")[0]!.click(); await settle(panel);
+    let viewer = root(panel).querySelector("sp-photo-viewer")!; await settle(viewer);
+    plant.care_events = [careEvent({ photos: remaining }), ...events().slice(1)];
+    viewer.dispatchEvent(new CustomEvent("photo-remove", { detail: { eventId: EVENT_ID, photoId: hex(1) }, bubbles: true, composed: true }));
+    await flush(); await settle(panel); await settle(panel);
+    viewer = root(panel).querySelector("sp-photo-viewer")!;
+    expect(viewer).not.toBeNull(); await settle(viewer);
+    expect(viewer.shadowRoot!.querySelector(".position")?.textContent).toBe("Photo 1 of 2");
+    // Every photo gone: the list returns and focus goes to the care heading.
+    remaining = [];
+    const { photos: _gone, ...note } = events()[2]!;
+    plant.care_events = [careEvent(), events()[1]!, note];
+    viewer.dispatchEvent(new CustomEvent("photo-remove", { detail: { eventId: EVENT_ID, photoId: hex(2) }, bubbles: true, composed: true }));
+    await flush(); await settle(panel); await settle(panel);
+    expect(root(panel).querySelector("sp-photo-viewer")).toBeNull();
+    expect(root(panel).querySelector(".care-history .tl")).toBeNull();
+    expect(root(panel).activeElement?.id).toBe("care-heading");
   });
 });
 

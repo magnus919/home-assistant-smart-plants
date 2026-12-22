@@ -56,6 +56,11 @@ export interface Localizer {
   // Format the wall-clock date and time recorded in an ISO timestamp with its
   // own UTC offset, independently of the viewer's time zone.
   recordedDateTime(isoTimestamp: string): string;
+  // The wall-clock time alone of such a timestamp ("14:05", "2:05 PM").
+  recordedTime(isoTimestamp: string): string;
+  // Format a calendar date (YYYY-MM-DD, or YYYY-MM for its first day) with
+  // the given parts, without shifting time zones.
+  calendar(isoDate: string, options: Intl.DateTimeFormatOptions): string;
   // Format an absolute ISO timestamp in the viewer's time zone.
   dateTime(isoTimestamp: string): string;
 }
@@ -150,6 +155,8 @@ export function createLocalizer(source?: LocaleSource | null, catalogs: Catalogs
   const h12 = hour12(locale);
   if (h12 !== undefined) timeOptions.hour12 = h12;
   const recordedFormat = new Intl.DateTimeFormat(dateLocales, { ...timeOptions, year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  const timeFormat = new Intl.DateTimeFormat(dateLocales, { ...timeOptions, timeZone: "UTC" });
+  const calendarFormats = new Map<string, Intl.DateTimeFormat>();
   const absoluteFormat = new Intl.DateTimeFormat(dateLocales, { ...timeOptions, year: "numeric", month: "short", day: "numeric" });
 
   const localizer: Localizer = {
@@ -167,6 +174,18 @@ export function createLocalizer(source?: LocaleSource | null, catalogs: Catalogs
       if (!match) return isoTimestamp;
       const wallClock = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]));
       return t("format.recorded_date_time", { datetime: recordedFormat.format(wallClock), offset: match[6] === "Z" ? "+00:00" : match[6]! });
+    },
+    recordedTime: isoTimestamp => {
+      const match = /T(\d\d):(\d\d)/.exec(isoTimestamp);
+      return match ? timeFormat.format(Date.UTC(1970, 0, 1, Number(match[1]), Number(match[2]))) : "";
+    },
+    calendar: (isoDate, options) => {
+      const match = /^(\d{4})-(\d\d)(?:-(\d\d))?$/.exec(isoDate);
+      if (!match) return isoDate;
+      const key = JSON.stringify(options);
+      let format = calendarFormats.get(key);
+      if (!format) { format = new Intl.DateTimeFormat(dateLocales, { ...options, timeZone: "UTC" }); calendarFormats.set(key, format); }
+      return format.format(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3] ?? "1")));
     },
     dateTime: isoTimestamp => {
       const parsed = Date.parse(isoTimestamp);

@@ -209,6 +209,39 @@ describe("the archive page", () => {
     expect(text).not.toContain("With you");
   });
 
+  it("offers the care timeline, read-only, once a retired plant's log has photos", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    const photoId = "0".repeat(31) + "1";
+    const withPhotos: ArchivedPlantView = { ...view, events: [{ ...view.events[0]!, photos: [photoId] }, view.events[1]!],
+      care_photos: { [photoId]: { w: 1600, h: 1200, thumbhash: "b9gVDYT4V2eGeXd7hXeIeQd5hG+4", added_at: "2026-11-02T10:00:00Z", v: "aaaaaaaaaaaaaaa1" } } };
+    const el = await mount(archiveHarness(msg => msg.type === "smart_plants/archive/get" ? { plant: withPhotos } : undefined).hass);
+    await choose(el, "archive");
+    let page = await archivePage(el);
+    page.shadowRoot!.querySelector<HTMLButtonElement>(".archive-row")!.click(); await settle(el); page = await archivePage(el);
+    const chips = () => [...page.shadowRoot!.querySelectorAll<HTMLButtonElement>(".fchip")];
+    expect(chips().map(c => [c.textContent?.trim(), c.getAttribute("aria-pressed")])).toEqual([["All", "true"], ["With photos", "false"]]);
+    chips()[1]!.click(); await settle(page);
+    const tl = page.shadowRoot!.querySelector(".tl")!;
+    expect(page.shadowRoot!.querySelector(".list")).toBeNull();
+    expect(tl.querySelectorAll(".tl-entry")).toHaveLength(1);
+    // Read-only: no options menu on the entry.
+    expect(tl.querySelector("ha-dropdown, button[aria-label^='Options']")).toBeNull();
+    expect(tl.querySelector(".tl-day-h")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Mon, Nov 2 · 3 y 7 m");
+    tl.querySelector<HTMLButtonElement>(".tl-photos button")!.click(); await settle(page);
+    const viewer = page.shadowRoot!.querySelector("sp-photo-viewer")!; await settle(viewer);
+    expect([...viewer.shadowRoot!.querySelectorAll("ha-dropdown-item")].map(item => item.textContent?.trim())).toEqual(["Download"]);
+    // One photo: no strip.
+    expect(viewer.shadowRoot!.querySelector(".strip")).toBeNull();
+  });
+
+  it("shows no filter on a retired plant's log without photos", async () => {
+    const el = await mount(archiveHarness().hass);
+    await choose(el, "archive");
+    let page = await archivePage(el);
+    page.shadowRoot!.querySelector<HTMLButtonElement>(".archive-row")!.click(); await settle(el); page = await archivePage(el);
+    expect(page.shadowRoot!.querySelector(".fchip, .tl")).toBeNull();
+  });
+
   it("asks for the retired plant's current photo by its id", async () => {
     const image = { id: "img-old", content_type: "image/webp", width: 1, height: 1, created_at: summary.created_at };
     vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["image"], { type: "image/webp" }))));

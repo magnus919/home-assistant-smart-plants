@@ -19,7 +19,9 @@ import { PhotoSource, announcedProgress, carePhotoError, freeMegabytes, lowDiskO
 import { carePhotoStyles, renderPhotoPicker, renderRecentThumb, renderThumbGrid } from "./views/care-photos.js";
 import type { PickedPhoto } from "./views/care-photos.js";
 import "./components/sp-photo-viewer.js";
-import type { PhotoRemoveDetail } from "./components/sp-photo-viewer.js";
+import type { PhotoRemoveDetail, ViewerCloseDetail, ViewerItem } from "./components/sp-photo-viewer.js";
+import { renderCareTimeline, timelineStyles } from "./views/care-timeline.js";
+import { ageText, timelinePhotos } from "./timeline-model.js";
 import "./components/sp-photo-review.js";
 import type { ReviewCropDetail, ReviewItem } from "./components/sp-photo-review.js";
 import "./components/sp-photo-crop.js";
@@ -255,7 +257,7 @@ function stored(key: string): string | null { try { return localStorage.getItem(
 function store(key: string, value: string): void { try { localStorage.setItem(key, value); } catch { /* not persisted */ } }
 
 export class SmartPlantsPanel extends LitElement {
-  static styles = [themeFallbacks, skeletonStyles, styles, plantStyles, carePlanStyles, carePhotoStyles];
+  static styles = [themeFallbacks, skeletonStyles, styles, plantStyles, carePlanStyles, carePhotoStyles, timelineStyles];
   // The bundle this document is running, taken from the URL it was loaded from.
   static bundleVersion: string | null = loadedBundleVersion(import.meta.url);
   @property({ attribute: false }) public hass?: HomeAssistantLike;
@@ -438,7 +440,9 @@ export class SmartPlantsPanel extends LitElement {
   // The photo alert is about photos the save could not upload while the
   // form kept its values; Retry saves the form again.
   @state() private _formRetry = false;
-  @state() private _viewer: { eventId: string; index: number } | null = null;
+  // The viewer shows the photos of one entry, or with `timeline` those of
+  // the whole care timeline; `index` counts the photos it pages through.
+  @state() private _viewer: { eventId: string; index: number; timeline?: boolean } | null = null;
   private _viewerReturn: HTMLElement | null = null;
   private _pickKey = 0;
   // The entry whose photos may go on a low disk; the next entry asks again.
@@ -521,7 +525,7 @@ export class SmartPlantsPanel extends LitElement {
 
   protected willUpdate(changed: PropertyValues): void {
     // An entry whose last photo went (here or elsewhere) has nothing to show.
-    if (this._viewer && this._careHistory && !photoCount(this._careHistory.events.find(item => item.id === this._viewer?.eventId))) this._closeViewer();
+    if (this._viewer && this._careHistory && (this._viewer.timeline ? !this._timelineItems().length : !photoCount(this._careHistory.events.find(item => item.id === this._viewer?.eventId)))) this._closeViewer();
     // A review whose photos are all gone closes.
     if (this._review && !this._reviewItems().length) this._finishReview(this._review.mode === "new" ? "discard" : "done");
     // A photo that left while its crop editor was open closes the editor.
@@ -1741,7 +1745,7 @@ export class SmartPlantsPanel extends LitElement {
       remaining = photoCount(result.event);
       return result.plant;
     }, false, undefined, "care");
-    if (remaining === 0 && this._viewer?.eventId === detail.eventId) this._closeViewer();
+    if (remaining === 0 && this._viewer?.eventId === detail.eventId && !this._viewer.timeline) this._closeViewer();
     if (!this._error) this._toast(this._l.t("care_photos.removed"));
   }
   // Runs one change against the plant's revision; a change saved elsewhere in
@@ -1795,17 +1799,40 @@ export class SmartPlantsPanel extends LitElement {
   private _openViewer(event: CareEvent, index: number, trigger: HTMLElement): void {
     this._viewerReturn = trigger; this._viewer = { eventId: event.id, index };
   }
-  private _closeViewer(): void {
+  // Opens the viewer on a photo of the care timeline; it pages through all
+  // of the timeline's photos.
+  private _openTimelineViewer(event: CareEvent, photoId: string, trigger: HTMLElement): void {
+    const index = this._timelineItems().findIndex(item => item.event.id === event.id && item.photoId === photoId);
+    this._viewerReturn = trigger; this._viewer = { eventId: event.id, index: Math.max(0, index), timeline: true };
+  }
+  // The photos of the care timeline in viewer order; none while the history
+  // shows the list.
+  private _timelineItems(): ViewerItem[] {
+    const plant = this._view.kind === "detail" ? this._plantById(this._view.plantId) : undefined;
+    const { events, filter } = this._visibleCare();
+    if (!plant || filter !== "photos") return [];
+    return timelinePhotos(events).map(({ event, photoId }) => ({ event, photoId, kind: this._eventTitle(plant, event), age: ageText(this._l, plant.acquired_at, event.local_date) }));
+  }
+  // Focus goes back to the photo shown last when the timeline still holds
+  // it, else to the photo that opened the viewer, else to the care heading.
+  private _closeViewer(photoId?: string | null): void {
+    const timeline = !!this._viewer?.timeline;
     this._viewer = null;
     const target = this._viewerReturn; this._viewerReturn = null;
-    void this.updateComplete.then(() => { if (target?.isConnected) target.focus(); else this.shadowRoot?.querySelector<HTMLElement>("h1")?.focus(); });
+    void this.updateComplete.then(() => {
+      const root = this.shadowRoot;
+      const shown = timeline && photoId ? root?.querySelector<HTMLElement>(`.care-history .tl [data-photo="${CSS.escape(photoId)}"]`) : null;
+      (shown ?? (target?.isConnected ? target : null) ?? root?.querySelector<HTMLElement>("#care-heading") ?? root?.querySelector<HTMLElement>("h1"))?.focus();
+    });
   }
   private _renderViewer(plant: PlantRecord) {
-    const viewer = this._viewer; const event = viewer ? this._careHistory?.events.find(item => item.id === viewer.eventId) : undefined;
-    if (!viewer || !event || !photoCount(event)) return nothing;
-    return html`<sp-photo-viewer .hass=${this.hass} .l=${this._l} .plantId=${plant.id} .plantName=${plant.name} .event=${event} .kind=${this._eventTitle(plant, event)}
+    const viewer = this._viewer; if (!viewer) return nothing;
+    const items = viewer.timeline ? this._timelineItems() : null;
+    const event = viewer.timeline ? undefined : this._careHistory?.events.find(item => item.id === viewer.eventId);
+    if (items ? !items.length : !event || !photoCount(event)) return nothing;
+    return html`<sp-photo-viewer .hass=${this.hass} .l=${this._l} .plantId=${plant.id} .plantName=${plant.name} .event=${event ?? null} .items=${items} .kind=${event ? this._eventTitle(plant, event) : ""}
       .photos=${this._careHistory?.care_photos ?? {}} .index=${viewer.index} ?readOnly=${!this._photoLimits()} ?busy=${this._formBusy || this._blocked || !!this._conflict}
-      @viewer-close=${() => this._closeViewer()} @photo-remove=${(e: CustomEvent<PhotoRemoveDetail>) => void this._removeCarePhoto(plant.id, e.detail)}></sp-photo-viewer>`;
+      @viewer-close=${(e: CustomEvent<ViewerCloseDetail>) => this._closeViewer(e.detail?.photoId)} @photo-remove=${(e: CustomEvent<PhotoRemoveDetail>) => void this._removeCarePhoto(plant.id, e.detail)}></sp-photo-viewer>`;
   }
   private _thumbOptions(plant: PlantRecord, event: CareEvent) {
     return { l: this._l, hass: this.hass, plantId: plant.id, event, photos: this._careHistory?.care_photos ?? {}, kind: this._eventTitle(plant, event),
@@ -2222,9 +2249,25 @@ export class SmartPlantsPanel extends LitElement {
     // or a rest period it leads.
     const planFirst = (plant.care_tasks ?? []).length > 0 || !!plant.rest_period;
     const plantFull = !!limits && this._plantPhotoCount() >= limits.per_plant;
+    // An entry's options, in a list row and on a timeline card.
+    const entryMenu = (event: CareEvent) => {
+      const when = l.recordedDateTime(event.occurred_at);
+      const entryFull = !!limits && photoCount(event) >= limits.per_entry;
+      return html`<ha-dropdown @wa-select=${(e: CustomEvent<{ item: { value: string } }>) => {
+        const value = e.detail.item.value;
+        const trigger = (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[slot=trigger]");
+        if (value === "edit" || value === "add_photos") { this._careTaskId = null; this._editCare(event); this._showCareSheet(value === "add_photos" ? ".photo-add input" : "select, input", value === "add_photos", trigger); }
+        else if (value === "delete") void this._deleteCare(plant, event);
+      }}>
+        <button slot="trigger" type="button" class="icon-btn" ?disabled=${busy} aria-label=${l.t("care.event_menu", { kind: kindLabel(event.kind), date: when })}><ha-icon aria-hidden="true" icon="mdi:dots-vertical"></ha-icon></button>
+        ${limits ? html`<ha-dropdown-item value="add_photos" ?disabled=${busy || entryFull || plantFull}>${l.t("care_photos.add_menu")}<ha-icon slot="icon" icon="mdi:camera-plus-outline"></ha-icon>${entryFull || plantFull ? html`<span slot="details" class="small">${entryFull ? l.t("care_photos.entry_full", { max: limits.per_entry }) : l.t("care_photos.plant_full", { max: limits.per_plant })}</span>` : nothing}</ha-dropdown-item>` : nothing}
+        <ha-dropdown-item value="edit" ?disabled=${busy}>${l.t("care.edit_kind", { kind: kindPhrase(event.kind) })}<ha-icon slot="icon" icon="mdi:pencil-outline"></ha-icon></ha-dropdown-item>
+        <ha-dropdown-item value="delete" ?disabled=${busy}>${l.t("care.delete_kind", { kind: kindPhrase(event.kind) })}<ha-icon slot="icon" icon="mdi:delete-outline"></ha-icon></ha-dropdown-item>
+      </ha-dropdown>`;
+    };
     return html`${planFirst ? carePlan : nothing}
       ${this._careError && !this._careFormOpen ? html`<p class="error" role="alert">${this._careError}</p>` : nothing}
-      <section class="sp-card care-history" aria-labelledby="care-heading"><p class="sr-only care-announce" role="status">${this._careAnnounce}</p><div class="card-h"><h3 id="care-heading">${l.t("care.heading")}</h3>
+      <section class="sp-card care-history" aria-labelledby="care-heading"><p class="sr-only care-announce" role="status">${this._careAnnounce}</p><div class="card-h"><h3 id="care-heading" tabindex="-1">${l.t("care.heading")}</h3>
         <button type="button" class="btn text sm" aria-haspopup="dialog" ?disabled=${this._blocked} @click=${() => this._openCareForm()}><ha-icon aria-hidden="true" icon="mdi:plus"></ha-icon>${l.t("detail.log_care")}</button></div>
       ${history?.events.length ? html`<div class="care-filters">
         ${showFilters ? html`<div class="row" role="group" aria-label=${l.t("care.filter_label")}>${filters.map(([kind, label]) => html`<button type="button" class="fchip" aria-pressed=${careFilter === kind ? "true" : "false"} @click=${() => { this._careFilter = kind; this._careLimit = CARE_PAGE; }}>${label}</button>`)}</div>` : nothing}
@@ -2234,23 +2277,15 @@ export class SmartPlantsPanel extends LitElement {
           ${planFirst ? nothing : html`<button type="button" class="plan-chip" @click=${() => this._jumpToPlan()}><ha-icon aria-hidden="true" icon="mdi:calendar-check-outline"></ha-icon>${l.t("care_form.plan")}</button>`}</div>
       </div>` : nothing}
       <div class="care-content">${!history ? this._renderCareMissing(plant.id) : !history.events.length ? html`<p class="card-b muted">${l.t("care.empty")}</p>` : !events.length ? html`<p class="card-b muted">${l.t("care.filter_empty")}</p>`
+        : careFilter === "photos" ? renderCareTimeline({ l, hass: this.hass, plantId: plant.id, events, photos: history.care_photos ?? {}, acquiredAt: plant.acquired_at, title: eventTitle, level: 4,
+          flash: this._careFlash, sprouting: { eventId: this._sproutEvent, photos: this._sproutPhotos }, menu: entryMenu,
+          onOpen: (event, photoId, trigger) => this._openTimelineViewer(event, photoId, trigger) })
         : html`<ul class="list" aria-label=${l.t("care.events_label")}>${repeat(shown, event => event.id, event => {
           const extra = careDetails(l, event, fieldLabel);
           const when = l.recordedDateTime(event.occurred_at);
-          const entryFull = !!limits && photoCount(event) >= limits.per_entry;
           return html`<li class=${this._careFlash === event.id ? "li flash" : "li"} data-event=${event.id} tabindex="-1"><span class="ic tonal" aria-hidden="true"><ha-icon .icon=${CARE_ICONS[event.kind]}></ha-icon></span>
             <span class="li-main"><span class="li-title">${eventTitle(event)}</span><span class="li-sub"><time datetime=${event.occurred_at}>${when}</time>${event.provenance === "sensor" ? ` · ${l.t("care.from_sensor")}` : nothing}${extra.map(part => html` · <span class="prose">${part}</span>`)}</span>${renderThumbGrid(this._historyThumbOptions(plant, event))}</span>
-            <ha-dropdown @wa-select=${(e: CustomEvent<{ item: { value: string } }>) => {
-              const value = e.detail.item.value;
-              const trigger = (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[slot=trigger]");
-              if (value === "edit" || value === "add_photos") { this._careTaskId = null; this._editCare(event); this._showCareSheet(value === "add_photos" ? ".photo-add input" : "select, input", value === "add_photos", trigger); }
-              else if (value === "delete") void this._deleteCare(plant, event);
-            }}>
-              <button slot="trigger" type="button" class="icon-btn" ?disabled=${busy} aria-label=${l.t("care.event_menu", { kind: kindLabel(event.kind), date: when })}><ha-icon aria-hidden="true" icon="mdi:dots-vertical"></ha-icon></button>
-              ${limits ? html`<ha-dropdown-item value="add_photos" ?disabled=${busy || entryFull || plantFull}>${l.t("care_photos.add_menu")}<ha-icon slot="icon" icon="mdi:camera-plus-outline"></ha-icon>${entryFull || plantFull ? html`<span slot="details" class="small">${entryFull ? l.t("care_photos.entry_full", { max: limits.per_entry }) : l.t("care_photos.plant_full", { max: limits.per_plant })}</span>` : nothing}</ha-dropdown-item>` : nothing}
-              <ha-dropdown-item value="edit" ?disabled=${busy}>${l.t("care.edit_kind", { kind: kindPhrase(event.kind) })}<ha-icon slot="icon" icon="mdi:pencil-outline"></ha-icon></ha-dropdown-item>
-              <ha-dropdown-item value="delete" ?disabled=${busy}>${l.t("care.delete_kind", { kind: kindPhrase(event.kind) })}<ha-icon slot="icon" icon="mdi:delete-outline"></ha-icon></ha-dropdown-item>
-            </ha-dropdown></li>`;
+            ${entryMenu(event)}</li>`;
         })}</ul>
         ${events.length > shown.length ? html`<div class="care-more"><button type="button" class="btn text sm" @click=${() => this._showOlder()}><ha-icon aria-hidden="true" icon="mdi:chevron-down"></ha-icon>${l.t("care_form.show_older")}</button></div>` : nothing}`}</div></section>
       ${planFirst ? nothing : carePlan}

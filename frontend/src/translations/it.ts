@@ -1236,4 +1236,12 @@ export const it: LanguageCatalog = {
   "plant_card.editor_show_readings_help": "Barra dell'umidità del terreno e chip delle letture",
   "plant_card.editor_show_watering": "Mostra il pulsante «Annaffiata»",
   "plant_card.editor_show_watering_help": "Registra un'annaffiatura per questa pianta",
+  "care_photos.strip": "Tutte le foto di questa vista",
+  "timeline.watered_one": "Annaffiatura",
+  "timeline.watered_other": "Annaffiata {count}×",
+  "timeline.range": "{from} – {to}",
+  "timeline.age": "{years} a {months} m",
+  "timeline.age_months": "{months} m",
+  "timeline.age_years": "{years} a",
+  "timeline.age_new": "< 1 m",
 };

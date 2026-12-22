@@ -81,7 +81,8 @@ Home Assistant and says when one is reached.
   the **Overview** tab, each entry with photos shows its first photo, with "+N" when it has more.
   A thumbnail opens the photos of that entry full screen:
   previous and next by button, arrow keys or swiping, **Esc** closes. **⋮** > **Download** saves
-  the photo. The chip **With photos** shows only entries with photos.
+  the photo. The chip **With photos** shows only entries with photos, as a timeline (see
+  [Care timeline](#care-timeline)).
 - **Notes:** a note with a photo needs no text. A new note without text is saved together with
   its first photo, so if that photo can't be uploaded, no note is saved and the form keeps
   everything for **Retry upload**. If the connection drops while that photo uploads, it isn't
@@ -91,7 +92,8 @@ Home Assistant and says when one is reached.
   note without text keeps at least one photo; to remove the last one, add a text or delete the
   note.
 - **Retired plants** keep their photos. Their page shows the thumbnails and the viewer, with
-  **Download** only, and counts the photos.
+  **Download** only, and counts the photos. Its care history then has the chips **All** and
+  **With photos**, which shows the timeline.
 
 The browser scales each photo to fit 950 KB before it uploads, so the NGINX add-on's default
 limit of 1 MB is enough. If a proxy still refuses a photo, the form says so and offers
@@ -100,6 +102,27 @@ although its answer got lost is not stored twice by **Retry upload**. When Home 
 less than 1 GB of free disk space, the form asks "Low disk space (… MB free). Upload anyway?" once per entry.
 Below 200 MB no photo is saved. Photos are stored in Home Assistant's config folder, without
 location or camera data. Only administrators can see, add and remove care photos.
+
+### Care timeline
+
+Once a plant has an entry with photos, the chip **With photos** in its **Care history** shows
+those entries as a timeline instead of a list: by month, then by day along a line, with larger
+photos (one photo up to 180 pixels, several side by side). Each day's date shows how old the
+plant was then, for example "Sat, Dec 5 · 1 y 3 m", counted from **Date acquired** in the plant's
+settings; without that date the age is left out. A time shows only when a day has more than one
+entry. **All** or another chip goes back to the list. Plants without photos show no chip and no
+timeline.
+
+- **Edit from the timeline:** each entry has the same **⋮** menu as in the list: **Add photos**,
+  **Edit** and **Delete**.
+- **View photos:** a photo opens the viewer, which pages through every photo of the timeline,
+  newest entry first, by button, arrow keys, **Home**, **End** or swiping. Below the photo it shows
+  the plant's age that day and a strip of all photos; select one to jump to it. **⋮** >
+  **Remove photo** keeps the viewer open on the next photo. When the plant's last photo is
+  removed, the history shows the list again. **Esc** closes the viewer and returns to the photo
+  shown last.
+- **Retired plants:** the timeline is read-only, without **⋮** on the entries and without
+  **Remove photo** in the viewer.
 
 ### Waterings from the soil moisture sensor
 

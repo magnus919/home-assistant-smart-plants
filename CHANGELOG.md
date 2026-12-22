@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   before, apart from the **Add photo** button in the care form.
   Photos can be cropped and turned before the entry is saved: on a phone, picked photos open
   full screen first, with a crop button; on a computer, a crop button shows on the photo.
+- Care timeline: the **With photos** chip in a plant's care history shows its entries as a
+  timeline by month and day, with larger photos and the plant's age on each day. The photo viewer
+  then pages through all of the timeline's photos, with a strip of thumbnails. Retired plants
+  with photos get the same chip and a read-only timeline. Plants without photos look as before.
 
 ### Changed
 

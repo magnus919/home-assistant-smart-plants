@@ -322,6 +322,19 @@ state.seedCarePhotos = () => {
   state.plants[0].care_events = [...state.plants[0].care_events ?? [], { schema_version: 2, id: uuid(950), kind: "repotting", provenance: "manual", task_id: null, occurred_at: at, local_date: at.slice(0, 10), created_at: at, updated_at: at, payload: { container: "Clay pot", medium: null, note: "Moved to a larger pot" }, photos }];
 };
 if (params.has("carephotos")) state.seedCarePhotos();
+// Opt-in care timeline on top of the care photos: a known acquisition date,
+// an older note with one photo and a plain watering between them.
+state.seedTimeline = () => {
+  const p = state.plants[0];
+  const day = n => new Date(Date.now() - n * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
+  p.acquired_at = day(400);
+  state.carePhotos[carePhotoId(3)] = careMeta(3);
+  const note = day(40); const watering = day(10);
+  p.care_events.push(
+    { schema_version: 2, id: uuid(951), kind: "watering", provenance: "manual", task_id: null, occurred_at: watering, local_date: watering.slice(0, 10), created_at: watering, updated_at: watering, payload: { note: null } },
+    { schema_version: 2, id: uuid(952), kind: "note", provenance: "manual", task_id: null, occurred_at: note, local_date: note.slice(0, 10), created_at: note, updated_at: note, payload: { text: "A new leaf unfurls" }, photos: [carePhotoId(3)] });
+};
+if (params.has("timeline")) state.seedTimeline();
 // Opt-in long care history for the first plant: 24 waterings a day apart
 // and one older note, for "Show older".
 state.seedManyCare = () => {
