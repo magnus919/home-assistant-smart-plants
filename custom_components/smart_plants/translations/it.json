@@ -13,14 +13,14 @@
     "step": {
       "user": {
         "title": "Configura Smart Plants",
-        "description": "OpenPlantBook è facoltativo. [Ottieni le credenziali API di OpenPlantBook]({openplantbook_credentials_url})",
+        "description": "OpenPlantBook è facoltativo e richiede credenziali API. [Ottieni le credenziali API di OpenPlantBook]({openplantbook_credentials_url})",
         "data": {
           "openplantbook_enabled": "Usa OpenPlantBook",
           "openplantbook_client_id": "ID client di OpenPlantBook",
           "openplantbook_client_secret": "Segreto client di OpenPlantBook"
         },
         "data_description": {
-          "openplantbook_enabled": "Cerca su OpenPlantBook la specie di una pianta e usa il suo intervallo di umidità del terreno.",
+          "openplantbook_enabled": "Cerca la specie di una pianta e usa il suo intervallo di umidità del terreno.",
           "openplantbook_client_id": "L'ID client delle tue credenziali API di OpenPlantBook.",
           "openplantbook_client_secret": "Il segreto client che corrisponde all'ID client."
         }
@@ -34,7 +34,7 @@
           "openplantbook_client_secret": "Segreto client di OpenPlantBook"
         },
         "data_description": {
-          "openplantbook_enabled": "Cerca su OpenPlantBook la specie di una pianta e usa il suo intervallo di umidità del terreno.",
+          "openplantbook_enabled": "Cerca la specie di una pianta e usa il suo intervallo di umidità del terreno.",
           "openplantbook_client_id": "L'ID client delle tue credenziali API di OpenPlantBook.",
           "openplantbook_client_secret": "Il segreto client che corrisponde all'ID client."
         }
@@ -59,10 +59,13 @@
           "openplantbook_client_secret": "Segreto client di OpenPlantBook"
         },
         "data_description": {
-          "openplantbook_enabled": "Cerca su OpenPlantBook la specie di una pianta e usa il suo intervallo di umidità del terreno.",
-          "openplantbook_client_id": "L'ID client delle tue credenziali API di OpenPlantBook."
+          "preserve_inventory_on_removal": "Se disattivato, rimuovendo l'integrazione vengono eliminati tutte le piante, il registro delle cure e le foto.",
+          "forecast_refresh_minutes": "Ogni quanto le attività di cura con previsioni meteo le aggiornano.",
+          "openplantbook_enabled": "Cerca la specie di una pianta e usa il suo intervallo di umidità del terreno.",
+          "openplantbook_client_id": "L'ID client delle tue credenziali API di OpenPlantBook.",
+          "openplantbook_client_secret": "Lascia vuoto per mantenere il segreto salvato."
         },
-        "description": "OpenPlantBook è facoltativo. [Ottieni le credenziali API di OpenPlantBook]({openplantbook_credentials_url})"
+        "description": "OpenPlantBook è facoltativo e richiede credenziali API. [Ottieni le credenziali API di OpenPlantBook]({openplantbook_credentials_url})"
       }
     }
   },
@@ -157,6 +160,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -172,6 +189,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -187,6 +218,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -202,6 +247,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -217,6 +276,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -232,6 +305,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -247,6 +334,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -262,6 +363,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -277,6 +392,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -292,6 +421,20 @@
           },
           "snoozed_until": {
             "name": "In pausa fino a"
+          },
+          "winter_values": {
+            "name": "Valori invernali",
+            "state": {
+              "true": "Attivi",
+              "false": "Non attivi"
+            }
+          },
+          "winter_reason": {
+            "name": "Motivo dei valori invernali",
+            "state": {
+              "rest_period": "Periodo di riposo",
+              "dormant_storage": "Ricovero invernale"
+            }
           }
         }
       },
@@ -628,9 +771,11 @@
   "services": {
     "log_care": {
       "name": "Registra cura",
+      "description": "Registra una cura per una pianta o segna un'attività di cura come fatta. Un'annaffiatura registrata tiene inoltre spenti «Da annaffiare» e «Troppo bagnata» per 24 ore.",
       "fields": {
         "kind": {
-          "name": "Tipo di cura"
+          "name": "Tipo di cura",
+          "description": "Che cosa è stato fatto. Facoltativo per le attività di cura."
         },
         "occurred_at": {
           "name": "Data e ora",
@@ -643,10 +788,12 @@
       }
     },
     "skip_care_task": {
-      "name": "Salta attività di cura"
+      "name": "Salta attività di cura",
+      "description": "Salta la scadenza attuale di un'attività di cura."
     },
     "snooze": {
       "name": "Pausa avvisi",
+      "description": "Mette in pausa gli avvisi delle piante, per esempio durante una vacanza. Scegli «Tutte le piante» per mettere in pausa ogni pianta.",
       "fields": {
         "duration": {
           "name": "Durata",
@@ -671,10 +818,12 @@
           "description": "Che cosa elenca il resoconto. I problemi sono tutti i problemi tranne «Da annaffiare»."
         },
         "include_snoozed": {
-          "name": "Includi le piante con avvisi in pausa"
+          "name": "Includi le piante con avvisi in pausa",
+          "description": "Elenca anche le piante con avvisi in pausa."
         },
         "language": {
-          "name": "Lingua"
+          "name": "Lingua",
+          "description": "Lingua del titolo e del messaggio. Predefinita: la lingua di sistema."
         }
       }
     }
@@ -767,6 +916,9 @@
     "storage_failed": {
       "message": "Smart Plants non è riuscito a salvare la modifica. Non è stato cambiato nulla. Controlla il registro di Home Assistant, poi riprova."
     },
+    "disk_full": {
+      "message": "Il disco di Home Assistant è pieno o in sola lettura, quindi la foto non è stata salvata. Libera spazio sul disco, poi riprova."
+    },
     "plant_not_found": {
       "message": "Questa pianta non esiste più."
     },
@@ -795,6 +947,7 @@
   "triggers": {
     "needs_water": {
       "name": "Pianta da annaffiare",
+      "description": "Si attiva quando una pianta inizia ad avere bisogno d'acqua.",
       "fields": {
         "behavior": {
           "name": "Attiva quando"

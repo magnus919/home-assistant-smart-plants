@@ -771,7 +771,7 @@
   "services": {
     "log_care": {
       "name": "Pflege eintragen",
-      "description": "Trägt Pflege für eine Pflanze ein oder markiert eine Pflegeaufgabe als erledigt.",
+      "description": "Trägt Pflege für eine Pflanze ein oder markiert eine Pflegeaufgabe als erledigt. Ein eingetragenes Gießen schaltet Braucht Wasser und Zu nass außerdem 24 Stunden lang aus.",
       "fields": {
         "kind": {
           "name": "Pflegeart",

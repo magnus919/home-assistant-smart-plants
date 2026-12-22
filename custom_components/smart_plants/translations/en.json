@@ -771,7 +771,7 @@
   "services": {
     "log_care": {
       "name": "Log care",
-      "description": "Logs care for a plant or marks a care task as done.",
+      "description": "Logs care for a plant or marks a care task as done. A logged watering also keeps Needs water and Too wet off for 24 hours.",
       "fields": {
         "kind": {
           "name": "Care type",

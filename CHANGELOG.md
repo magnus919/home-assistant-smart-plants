@@ -11,8 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Photos on care entries: add up to 4 photos to any care entry with **Add photo** in the care
   form or **Add photos** in the entry's menu. Thumbnails appear in the care history, in Recent
   care and on the retired plant's page, and open a full-screen viewer with **Download** and
-  **Remove photo**. A **With photos** chip filters the history. Plants without photos look as
-  before, apart from the **Add photo** button in the care form.
+  **Remove photo**. Plants without photos look as before, apart from the **Add photo** tile in
+  the care form.
   Photos can be cropped and turned before the entry is saved: on a phone, picked photos open
   full screen first, with a crop button; on a computer, a crop button shows on the photo.
 - Care timeline: the **With photos** chip in a plant's care history shows its entries as a
@@ -34,12 +34,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the care documentation covers it.
 - **Saved.** at the top of the page goes away after a few seconds.
 - Shorter, plainer texts across the panel and setup.
+- The Italian translation is complete again: the panel and setup no longer show English texts
+  for the new and shortened ones.
 - Some details are no longer shown in the panel: the value in effect in the threshold editors,
   the device class, unit and registry line under each assigned sensor, the info icon next to
   the placement, and the hint on supported photo formats.
 - The care form uses shorter labels, photo messages and errors. Its save button says **Log care**
   like the button that opens it, and a form for a care task no longer repeats the task under its
   title.
+- Storage moves to a new format with photos on care entries. Existing data is migrated
+  automatically on the first start, and earlier versions cannot read the migrated data. To roll
+  back, restore `.storage/smart_plants.inventory.backup`; see
+  [Roll back to an earlier version](docs/installation.md#roll-back-to-an-earlier-version).
+  Don't delete the integration to roll back; that also deletes this backup copy.
 
 ### Fixed
 

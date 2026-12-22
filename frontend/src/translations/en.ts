@@ -911,7 +911,7 @@ export const en = {
   "archive.restore_blocked_limit": "Smart Plants already manages as many plants as it can. Delete a plant first.",
   "archive.restore_blocked_busy": "The old device is still being removed. Try again in a moment.",
   "archive.delete_title": "Delete {name} for good?",
-  "archive.delete_body": "Its photo and care history are removed. This can't be undone.",
+  "archive.delete_body": "Its photos and care history are removed. This can't be undone.",
   "archive.delete_confirm": "Delete for good",
   "plant_card.retired_body": "{name} was retired.",
   "care_task_type.fertilize": "Fertilize",

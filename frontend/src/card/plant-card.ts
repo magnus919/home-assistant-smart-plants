@@ -48,7 +48,7 @@ export interface CardHass extends CardHassData {
   connected?: boolean;
 }
 
-interface CareListReply { revision: number; events: { id: string; kind: string; occurred_at: string }[] }
+interface CareListReply { revision: number; events: { id: string; kind: string; occurred_at: string; photos?: unknown[] }[] }
 interface LogCareReply { response?: { events?: { plant_id?: unknown; event_id?: unknown; kind?: unknown }[] } }
 
 // The id of the watering a log_care call created for the plant, from the action's response.
@@ -319,13 +319,18 @@ export class SmartPlantsPlantCardContent extends LitElement {
   }
 
   // Undo removes the watering this card logged. If that event is gone, it
-  // says so instead of removing another one.
+  // says so instead of removing another one. A logged watering can take over
+  // the photos of a detected one, so Undo asks first, as the panel does,
+  // before it deletes an entry with photos.
   private async _undo(plant: PlantView, eventId: string): Promise<void> {
     const hass = this.hass; const l = this._l;
     if (!hass?.callWS) return;
     try {
       const history = await hass.callWS<CareListReply>({ type: `${DOMAIN}/care/list`, plant_id: plant.plantId });
-      if (!history.events.some(e => e.id === eventId)) throw new Error("not found");
+      const event = history.events.find(e => e.id === eventId);
+      if (!event) throw new Error("not found");
+      const photos = event.photos?.length ?? 0;
+      if (photos && !window.confirm(l.tn(photos, "care_photos.undo_confirm_one", "care_photos.undo_confirm_other"))) return;
       await hass.callWS({ type: `${DOMAIN}/care/delete`, plant_id: plant.plantId, expected_revision: history.revision, event_id: eventId });
       this._toast(l.t("watering.removed", { name: plant.name }));
     } catch {

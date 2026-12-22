@@ -912,7 +912,7 @@ export const de: Catalog = {
   "archive.restore_blocked_limit": "Smart Plants verwaltet schon so viele Pflanzen, wie es kann. Lösche zuerst eine Pflanze.",
   "archive.restore_blocked_busy": "Das alte Gerät wird noch entfernt. Versuche es gleich noch einmal.",
   "archive.delete_title": "{name} endgültig löschen?",
-  "archive.delete_body": "Foto und Pflegeverlauf werden entfernt. Das lässt sich nicht rückgängig machen.",
+  "archive.delete_body": "Fotos und Pflegeverlauf werden entfernt. Das lässt sich nicht rückgängig machen.",
   "archive.delete_confirm": "Endgültig löschen",
   "plant_card.retired_body": "{name} wurde archiviert.",
   "care_task_type.fertilize": "Düngen",

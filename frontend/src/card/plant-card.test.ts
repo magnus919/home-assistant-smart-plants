@@ -368,6 +368,40 @@ describe("Watered button", () => {
     const { deleted } = await undo(hass);
     expect(deleted).toEqual(["mine"]);
   });
+  it("asks before Undo deletes a watering that took over photos", async () => {
+    const hass = cardHass({}, { admin: true });
+    const events: { id: string; kind: string; occurred_at: string; photos?: unknown[] }[] = [];
+    // The logged watering replaced a detected one and took over its two photos.
+    history(hass, events, submitted => { events.push({ id: "mine", kind: "watering", occurred_at: submitted, photos: [{}, {}] }); return "mine"; });
+    const confirm = vi.fn(() => false); vi.stubGlobal("confirm", confirm);
+    try {
+      const content = await mount(hass);
+      const seen = toasts(content);
+      $(content, ".tonal")!.click();
+      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      seen[0]!.action!.action();
+      await vi.waitFor(() => expect(confirm).toHaveBeenCalledWith("Also removes 2 photos. Continue?"));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(hass.ws.filter(m => m.type === "smart_plants/care/delete")).toEqual([]);
+      expect(seen).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("deletes a watering with photos once Undo is confirmed", async () => {
+    const hass = cardHass({}, { admin: true });
+    const events: { id: string; kind: string; occurred_at: string; photos?: unknown[] }[] = [];
+    history(hass, events, submitted => { events.push({ id: "mine", kind: "watering", occurred_at: submitted, photos: [{}] }); return "mine"; });
+    const confirm = vi.fn(() => true); vi.stubGlobal("confirm", confirm);
+    try {
+      const { seen, deleted } = await undo(hass);
+      expect(confirm).toHaveBeenCalledWith("Also removes 1 photo. Continue?");
+      expect(deleted).toEqual(["mine"]);
+      expect(seen[1]!.message).toBe("Watering removed for Office Aloe");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("leaves a later watering alone when its own one is gone", async () => {
     const hass = cardHass({}, { admin: true });
     const events: { id: string; kind: string; occurred_at: string }[] = [];

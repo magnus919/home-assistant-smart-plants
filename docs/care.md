@@ -51,7 +51,7 @@ Home Assistant and says when one is reached.
   care type and for **Mark as done…** on a care task. On a phone, the phone's own chooser offers
   the camera and the gallery; on a computer you can also drop photos on the form. The browser
   first scales each picked photo down, which can take a few seconds for a large one; meanwhile the
-  form says "Preparing 1 photo…", shows a small seedling in place of each photo, and **Record
+  form says "Preparing 1 photo…", shows a small seedling in place of each photo, and **Log
   care** waits. Picked photos then show as previews you can remove before saving. They upload
   after the entry is saved, one after another, with the progress on each preview and in the form.
   The form closes once they are up. If a photo fails, the entry is saved and the form stays
@@ -69,7 +69,7 @@ Home Assistant and says when one is reached.
   the cut-out, at most 1,600 pixels on its longer side. With the keyboard,
   the arrow keys move the frame or a selected corner (with Shift in larger steps), plus and
   minus zoom, and **Esc** cancels. The crop is cut from the original photo in the browser, so it
-  is as sharp as the original allows; until it is ready the photo shows a seedling and **Record
+  is as sharp as the original allows; until it is ready the photo shows a seedling and **Log
   care** waits. Photos are cropped one after another in the background; if a crop can't be
   made, the photo stays as it was and the form says so. Saved photos can't be cropped.
 - **Add photos later:** the entry's **⋮** menu has **Add photos**. It opens the entry in the form
