@@ -131,9 +131,12 @@ jobs:
           PHCC_VERSION: ${{ steps.versions.outputs.phcc }}
           HA_VERSION: ${{ steps.versions.outputs.homeassistant }}
         run: |
+          # habluetooth is capped as in requirements-dev.txt: version 10 removed
+          # a function the test harness patches in every test.
           python -m pip install \
             "pytest-homeassistant-custom-component==${PHCC_VERSION}" \
-            "homeassistant==${HA_VERSION}"
+            "homeassistant==${HA_VERSION}" \
+            "habluetooth<10"
           # The integration depends on the frontend component; install the
           # frontend package version that this Home Assistant release pins.
           frontend_reqs=$(python -c 'import json, pathlib, homeassistant.components.frontend as f; print(" ".join(json.loads((pathlib.Path(f.__file__).parent / "manifest.json").read_text())["requirements"]))')

@@ -5,6 +5,11 @@ homeassistant==2026.8.0
 # `homeassistant/components/frontend/manifest.json` for the pinned
 # `homeassistant` above.
 home-assistant-frontend==20260729.5
+# habluetooth 10 removed `habluetooth.util.recover_adapter`, which the
+# `mock_bluetooth_adapters` fixture of pytest-homeassistant-custom-component
+# patches for every test. Neither Home Assistant nor the test harness caps
+# the version, so cap it here until a harness release supports 10.
+habluetooth<10
 mypy==1.20.2
 pytest==9.0.3
 pytest-asyncio==1.4.0
