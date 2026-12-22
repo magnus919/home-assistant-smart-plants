@@ -1,6 +1,6 @@
 {
   "name": "smart-plants-panel",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "description": "Minimal Lovelace panel for the Smart Plants Home Assistant integration.",
   "type": "module",
