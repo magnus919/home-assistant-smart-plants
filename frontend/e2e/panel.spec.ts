@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import type { Evaluation, HADevice, HAEntity, HAState, PlantRecord } from "../src/types.js";
+import { noOverflow } from "./audit.js";
 
 // Type-only imports cannot load application source in the browser. All behavior
 // below is exercised through accessible controls in the packaged ESM artifact.
@@ -241,9 +242,6 @@ async function photo(page: Page, label: string, width = 160) {
   }, width);
   await page.getByLabel(label, { exact: true }).setInputFiles({ name: "plant.png", mimeType: "image/png", buffer: Buffer.from(data!, "base64") });
 }
-async function noOverflow(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-}
 async function audit(page: Page, info: TestInfo, name: string, scroll: "top" | "end" = "top", underBar: ReadonlySet<string> = new Set()) {
   // Start from the top of the scrolled content so no control is half hidden
   // under its scroll edge, where axe cannot determine the text contrast.
@@ -434,14 +432,14 @@ test("overview prioritizes plant summaries with compact filters and native-style
       const header = root.querySelector("ha-top-app-bar-fixed")!.shadowRoot!.querySelector(".top-app-bar")!.getBoundingClientRect();
       const title = root.querySelector(".page-title")!.getBoundingClientRect();
       const content = root.querySelector(".panel-content")!.getBoundingClientRect();
-      return { leftInset: header.left - host.left, rightInset: host.right - header.right, barHeight: header.height, titleVisible: title.left >= header.left && title.right <= header.right, contentTop: content.top, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth, appBarWidth: appBar.width };
+      return { leftInset: header.left - host.left, rightInset: host.right - header.right, barHeight: header.height, titleVisible: title.left >= header.left && title.right <= header.right, contentTop: content.top, appBarWidth: appBar.width };
     });
     expect(layout.leftInset, `header left edge at ${width}px`).toBeCloseTo(0, 0);
     expect(layout.rightInset, `header right edge at ${width}px`).toBeCloseTo(0, 0);
     expect(layout.barHeight, `native bar height at ${width}px`).toBe(56);
     expect(layout.titleVisible, `title within native bar at ${width}px`).toBe(true);
     expect(layout.appBarWidth, `app bar width at ${width}px`).toBeCloseTo(width - (width >= 768 ? 240 : 0), 0);
-    expect(layout.scrollWidth, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(layout.clientWidth);
+    await noOverflow(page, `${width}px`);
   }
   await expect(page.getByRole("heading", { name: "Smart Plants", exact: true })).toBeVisible();
   await expect(page.locator("smart-plants-panel ha-top-app-bar-fixed .top-app-bar")).toHaveCSS("border-bottom-style", "solid");

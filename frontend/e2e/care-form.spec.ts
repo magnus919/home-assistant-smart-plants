@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { writeFile } from "node:fs/promises";
+import { noOverflow } from "./audit.js";
 
 // The care form as an overlay in the packaged artifact, with synthetic data:
 // a bottom sheet on a phone and a dialog on a computer, its spacing, closing
@@ -27,7 +28,7 @@ async function audit(page: Page, info: TestInfo, name: string, topLayer = false)
   expect(result.violations, `${name}: ${JSON.stringify(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })))}`).toEqual([]);
   // axe can't always see the colour behind text in the top layer.
   for (const rule of result.incomplete) expect(topLayer ? rule.id : `${rule.id} (incomplete)`).toBe("color-contrast");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name}: no horizontal scroll`).toBe(true);
+  await noOverflow(page, name);
 }
 
 async function openCare(page: Page, query = "seed&carephotos") {

@@ -1,7 +1,6 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
-import { writeFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
 import type { PlantRecord } from "../src/types.js";
+import { audit } from "./audit.js";
 
 // Snoozing a plant's alerts from the plant header, in the packaged artifact
 // with synthetic data. The clock is pinned so the end dates read the same on
@@ -16,15 +15,6 @@ const header = (page: Page) => page.locator("smart-plants-panel .header-card");
 const dialog = (page: Page) => page.locator("smart-plants-panel dialog.snooze-dialog");
 const snoozes = (page: Page) => page.evaluate(() => (window as unknown as HarnessWindow).__smartPlantsHarness.messages.filter(m => m.type === "smart_plants/plants/snooze"));
 
-async function audit(page: Page, info: TestInfo, name: string) {
-  const result = await new AxeBuilder({ page }).analyze();
-  const path = info.outputPath(`axe-${name}.json`);
-  await writeFile(path, JSON.stringify(result, null, 2));
-  await info.attach(`axe-${name}`, { path, contentType: "application/json" });
-  process.stdout.write(`AXE ${info.project.name}/${name}: ${result.passes.length} rule passes; ${result.violations.length} violations; ${result.incomplete.length} incomplete (${result.incomplete.map(r => r.id).join(", ") || "none"})\n`);
-  expect(result.violations, `${name}: ${JSON.stringify(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })))}`).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name}: no horizontal scroll`).toBe(true);
-}
 async function openPlant(page: Page, query = "?seed&tz=UTC") {
   await page.clock.setFixedTime(new Date("2026-10-24T12:00:00Z"));
   await page.goto(`${url}${query}`);

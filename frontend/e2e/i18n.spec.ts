@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { writeFile } from "node:fs/promises";
+import { noOverflow } from "./audit.js";
 
 // Renders the packaged panel for a Home Assistant user whose profile language
 // is German and checks key strings and locale-formatted values. English is
@@ -72,7 +73,7 @@ test("German inventory, detail tabs and sensors use the German catalog", async (
   await expect(page.getByRole("tabpanel").getByText("Überwachung pausieren", { exact: true })).toBeVisible();
   await expect(button(page, "Pausieren")).toBeVisible();
   await audit(page, info, "german-settings");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await noOverflow(page);
 });
 
 test("German diagnostics format thresholds and composite health", async ({ page }, info) => {
@@ -123,5 +124,5 @@ test("German add-plant wizard keeps every step accessible", async ({ page }, inf
   await expect(page.getByRole("heading", { name: "Basilikum ist bereit", exact: true })).toBeVisible();
   await expect(button(page, "Weitere Pflanze hinzufügen")).toBeVisible();
   await audit(page, info, "german-wizard-done");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await noOverflow(page);
 });

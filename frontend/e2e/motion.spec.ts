@@ -1,6 +1,5 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
-import { writeFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { audit } from "./audit.js";
 
 // Loading placeholders and fades in the packaged artifact: placeholders take
 // the place of the content so nothing jumps when it arrives, fades run only
@@ -31,14 +30,6 @@ const placeholders = (page: Page) => overview(page).locator(".grid[aria-hidden=t
 const historyCard = (page: Page) => page.locator(".history-card");
 const height = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())?.height ?? 0;
 
-async function audit(page: Page, info: TestInfo, name: string) {
-  const result = await new AxeBuilder({ page }).analyze();
-  const path = info.outputPath(`axe-${name}.json`);
-  await writeFile(path, JSON.stringify(result, null, 2));
-  await info.attach(`axe-${name}`, { path, contentType: "application/json" });
-  process.stdout.write(`AXE ${info.project.name}/${name}: ${result.passes.length} rule passes; ${result.violations.length} violations; ${result.incomplete.length} incomplete (${result.incomplete.map(r => r.id).join(", ") || "none"})\n`);
-  expect(result.violations, `${name}: ${JSON.stringify(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })))}`).toEqual([]);
-}
 
 test("the overview holds its layout while the status loads", async ({ page }, info) => {
   await recordShifts(page);

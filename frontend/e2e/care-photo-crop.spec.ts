@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { writeFile } from "node:fs/promises";
+import { noOverflow } from "./audit.js";
 
 // Cropping care photos in the packaged artifact, with synthetic photos drawn
 // in the page. The mobile project is a touch screen: picked photos open in a
@@ -25,7 +26,7 @@ async function audit(page: Page, info: TestInfo, name: string, editor = false) {
   process.stdout.write(`AXE ${info.project.name}/${name}: ${result.passes.length} rule passes; ${result.violations.length} violations; ${result.incomplete.length} incomplete (${result.incomplete.map(r => r.id).join(", ") || "none"})\n`);
   expect(result.violations, `${name}: ${JSON.stringify(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })))}`).toEqual([]);
   for (const rule of result.incomplete) expect(editor ? rule.id : `${rule.id} (incomplete)`).toBe("color-contrast");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name}: no horizontal scroll`).toBe(true);
+  await noOverflow(page, name);
 }
 
 // A JPEG photo of a pot on a shelf, drawn in the page.

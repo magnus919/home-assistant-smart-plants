@@ -47,10 +47,14 @@ The tests run in Chromium at 1440 × 1000 (desktop) and 375 × 812 (mobile, with
 ## Accessibility
 
 `@axe-core/playwright` scans open shadow roots of the bundled components with all rules. There
-are no rule exclusions or suppressed violations. Violations and unresolved incomplete checks
-fail the test. One axe ambiguity about text in native top-layer dialogs is checked by the test
-itself: hit testing, an opaque dialog surface and a contrast of at least 4.5:1. Keyboard tests
-cover Tab cycles, Escape, Enter, focus return and visible focus.
+are no suppressed violations; any violation fails the test. Axe can't always decide the contrast
+of text over other layers. Such results are listed in the test output, and `panel.spec.ts` checks
+them itself: hit testing, an opaque dialog surface and a contrast of at least 4.5:1. Any other
+undecided rule fails the test. Keyboard tests cover Tab cycles, Escape, Enter, focus return and
+visible focus.
+
+New specs use `audit` and `noOverflow` from `audit.ts`. `noOverflow` also measures the box that
+scrolls inside the app bar, because wide content there never widens the document.
 
 The dark scans use synthetic Home Assistant theme tokens, not a real theme.
 
