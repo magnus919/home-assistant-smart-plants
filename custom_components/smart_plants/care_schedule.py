@@ -388,7 +388,11 @@ def is_waiting(last_done_at: datetime | None, rearmed_at: datetime | None) -> bo
     return rearmed_at is None or last_done_at > rearmed_at
 
 
-def _on_due_side(condition: str, reading: float, threshold: float) -> bool:
+def _on_due_side(condition: str, reading: float | str, threshold: float | None) -> bool:
+    if isinstance(reading, str):
+        return condition == f"is_{reading}"
+    if threshold is None:
+        return False
     if condition == "below":
         return reading < threshold
     return reading > threshold
@@ -397,7 +401,7 @@ def _on_due_side(condition: str, reading: float, threshold: float) -> bool:
 def reading_task_state(  # noqa: PLR0911, PLR0913
     *,
     schedule: Any,
-    reading: float | None,
+    reading: float | str | None,
     now: datetime,
     triggered_at: datetime | None,
     rearmed_at: datetime | None,
@@ -407,7 +411,8 @@ def reading_task_state(  # noqa: PLR0911, PLR0913
     """
     Compute a reading care task's state for the current ``reading``.
 
-    ``schedule`` needs ``condition`` (``below`` or ``above``), ``value``,
+    Water presence uses is_wet or is_dry and resets on the opposite state.
+    Numeric schedules use ``condition`` (``below`` or ``above``), ``value``,
     ``reset_value`` (``None`` means ``value``) and ``for_minutes``.
     ``reading`` is the current value in the schedule's unit, or ``None``
     when there is no usable reading.
