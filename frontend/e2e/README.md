@@ -13,6 +13,9 @@ npm run test:browser
 and that two production builds are byte-identical to them, so a stale bundle fails. The
 browser then compares the served module bytes with the files on disk.
 
+The browser tests run in parallel with four workers. To debug one, run Playwright directly, for
+example `npx playwright test snooze --workers=1`.
+
 ## Harnesses
 
 - `harness.html` loads only the packaged `smart-plants-panel.js`. It doesn't load TypeScript
