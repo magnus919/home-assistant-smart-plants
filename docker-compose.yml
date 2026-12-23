@@ -10,8 +10,11 @@
 #   docker compose run --rm hassfest            # HA manifest validator
 #   docker compose run --rm hacs                # HACS validator
 #
-# The `test` service mounts only test inputs, all read-only. It has no
-# network access and cannot see the local HA runtime configuration.
+# The `test` service mounts only test inputs, all read-only, and copies them
+# into the container before it runs the command. Home Assistant reads the
+# source files again and again, which is slow through a Docker Desktop mount.
+# The service has no network access and cannot see the local HA runtime
+# configuration.
 
 name: smart-plants-tests
 
@@ -23,20 +26,23 @@ services:
     image: smart-plants-test:local
     working_dir: /app
     volumes:
-      - ./custom_components:/app/custom_components:ro
-      - ./tests:/app/tests:ro
-      - ./scripts:/app/scripts:ro
-      - ./dev/ha-config-seed:/app/dev/ha-config-seed:ro
-      - ./pyproject.toml:/app/pyproject.toml:ro
-      - ./requirements-dev.txt:/app/requirements-dev.txt:ro
-      - ./hacs.json:/app/hacs.json:ro
-      - ./README.md:/app/README.md:ro
-      - ./LICENSE:/app/LICENSE:ro
+      - ./custom_components:/src/custom_components:ro
+      - ./tests:/src/tests:ro
+      - ./scripts:/src/scripts:ro
+      - ./dev/ha-config-seed:/src/dev/ha-config-seed:ro
+      - ./pyproject.toml:/src/pyproject.toml:ro
+      - ./requirements-dev.txt:/src/requirements-dev.txt:ro
+      - ./hacs.json:/src/hacs.json:ro
+      - ./README.md:/src/README.md:ro
+      - ./LICENSE:/src/LICENSE:ro
+    tmpfs:
+      - /app:exec
+    entrypoint: ["sh", "-c", 'cp -r /src/. /app/ && exec "$$@"', "--"]
     environment:
       PYTHONPATH: /app
       PY_COLORS: "1"
     # Overridable — see examples above.
-    command: ["pytest", "-q"]
+    command: ["pytest", "-q", "-n", "4"]
     network_mode: none
 
   hassfest:

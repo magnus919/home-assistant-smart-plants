@@ -48,7 +48,7 @@ jobs:
       - name: Mypy
         run: mypy
       - name: Pytest
-        run: pytest
+        run: pytest -n 4
 
   pytest-latest-ha:
     name: Pytest (latest Home Assistant)
@@ -143,7 +143,7 @@ jobs:
           python -m pip install ${frontend_reqs}
           python -m pip list | grep -iE '^(homeassistant|home-assistant-frontend|pytest-homeassistant-custom-component|pillow) '
       - name: Pytest
-        run: pytest -q
+        run: pytest -q -n 4
 
   hassfest:
     name: Hassfest

@@ -1178,7 +1178,7 @@ async def _setup_over_the_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[MockConfigEntry, SmartPlantsManager]:
     """Set up the integration on minor-19 storage the migration takes over the limit."""
-    plants = [_minor_19_plant(index) for index in range(1, 81)]
+    plants = [_minor_19_plant(index) for index in range(1, 51)]
     _seed_minor_19_at_the_size_limit(hass_storage, monkeypatch, plants)
     assert await async_setup_component(hass, DOMAIN, {})
     entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=SINGLETON_UNIQUE_ID)
@@ -1244,6 +1244,8 @@ async def test_deleting_a_plant_over_the_limit_finishes_and_reloads(
     await manager.async_delete_plant(plant.id, expected_revision=plant.revision)
     await hass.async_block_till_done()
 
+    if landing == "over_the_limit":
+        assert _stored_size(hass_storage) > storage_module._INVENTORY_MAX_BYTES
     assert manager.snapshot.tombstones == ()
     await _assert_reloads(hass, entry, hass_storage)
     assert "plant-2" not in entry.runtime_data.manager.snapshot.plants
@@ -1264,6 +1266,8 @@ async def test_retiring_a_plant_over_the_limit_finishes_and_reloads(
     await manager.async_archive_plant(plant.id, expected_revision=plant.revision)
     await hass.async_block_till_done()
 
+    if landing == "over_the_limit":
+        assert _stored_size(hass_storage) > storage_module._INVENTORY_MAX_BYTES
     assert manager.snapshot.tombstones == ()
     await _assert_reloads(hass, entry, hass_storage)
     assert "plant-2" in entry.runtime_data.manager.snapshot.archived_plants
@@ -1289,6 +1293,8 @@ async def test_deleting_a_retired_plant_over_the_limit_finishes_and_reloads(
     await manager.async_delete_archived(record.id, expected_revision=record.revision)
     await hass.async_block_till_done()
 
+    if landing == "over_the_limit":
+        assert _stored_size(hass_storage) > storage_module._INVENTORY_MAX_BYTES
     assert manager.snapshot.tombstones == ()
     assert manager.snapshot.archived_plants == {}
     await _assert_reloads(hass, entry, hass_storage)

@@ -33,7 +33,7 @@ On Windows and macOS, run the same tools in Docker. You only need Docker Desktop
 
 ```bash
 docker compose build test
-bash scripts/docker-test.sh                       # pytest
+bash scripts/docker-test.sh                       # pytest, four workers
 bash scripts/docker-test.sh pytest -k config_flow -v
 bash scripts/docker-test.sh ruff check .
 bash scripts/docker-test.sh ruff format --check .
@@ -42,8 +42,11 @@ bash scripts/docker-test.sh bash                  # shell in the container
 ```
 
 PowerShell users can run `./scripts/docker-test.ps1` with the same arguments. The container
-loads the integration from your working tree, so edits need no rebuild. Rebuild the image when
+copies your working tree when it starts, so edits need no rebuild. Rebuild the image when
 `requirements-dev.txt` changes.
+
+The container works on that copy. `ruff format` or `ruff check --fix` inside it does not change
+your files, and an open shell does not see later edits.
 
 Hassfest and the HACS check also run in Docker:
 
