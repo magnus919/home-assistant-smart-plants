@@ -98,23 +98,23 @@ def _fake_bomb_png(declared_width: int, declared_height: int) -> bytes:
 
 
 def test_rejects_empty_payload() -> None:
-    with pytest.raises(ImageValidationError):
+    with pytest.raises(ImageValidationError, match="is empty"):
         validate_and_reencode(b"", "image/jpeg")
 
 
 def test_rejects_non_bytes_payload() -> None:
-    with pytest.raises(ImageValidationError):
+    with pytest.raises(ImageValidationError, match="must be bytes"):
         validate_and_reencode("not bytes", "image/jpeg")  # type: ignore[arg-type]
 
 
 def test_rejects_oversized_payload() -> None:
     huge = b"\x00" * (IMAGE_MAX_UPLOAD_BYTES + 1)
-    with pytest.raises(ImageValidationError):
+    with pytest.raises(ImageValidationError, match="exceeds"):
         validate_and_reencode(huge, "image/jpeg")
 
 
 def test_rejects_unsupported_declared_type() -> None:
-    with pytest.raises(ImageValidationError):
+    with pytest.raises(ImageValidationError, match="is not supported"):
         validate_and_reencode(_jpeg_bytes(10, 10), "image/gif")
 
 

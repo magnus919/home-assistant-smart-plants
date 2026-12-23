@@ -16,11 +16,7 @@ from custom_components.smart_plants.entity import (
     SmartPlantsEntity,
     SmartPlantsPlatformLifecycle,
 )
-from custom_components.smart_plants.events import (
-    PlantAddedEvent,
-    PlantDeletedEvent,
-    PlantEvent,
-)
+from custom_components.smart_plants.events import PlantAddedEvent
 from custom_components.smart_plants.manager import SmartPlantsManager
 from custom_components.smart_plants.models import PlantRecord
 from homeassistant.config_entries import ConfigEntryState
@@ -216,12 +212,6 @@ async def test_platforms_unload_before_manager(hass: HomeAssistant) -> None:
     assert entry.state is ConfigEntryState.NOT_LOADED
     # Manager reference was popped from hass.data; ensuring no residue.
     assert DOMAIN not in hass.data
-
-
-def test_helper_available() -> None:
-    """Guard: PlantEvent / PlantDeletedEvent surfaces stay importable."""
-    assert PlantEvent is not None
-    assert PlantDeletedEvent is not None
 
 
 @pytest.mark.parametrize(

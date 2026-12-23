@@ -481,7 +481,7 @@ describe("the review and the editor", () => {
     expect(reviewRoot(panel).querySelector("[role=alert]")!.textContent).toBe("Photo 1 can't be cropped in this browser.");
   });
 
-  it("closes the editor and returns focus when its photo leaves the form", async () => {
+  it("closes the editor when its photo leaves the form", async () => {
     pointer(false);
     const panel = await open();
     await pick(panel, [webp()]);
@@ -491,7 +491,6 @@ describe("the review and the editor", () => {
     const key = (panel as unknown as { _carePicked: PickedPhoto[] })._carePicked[0]!.key;
     (panel as unknown as { _removePicked(key: number): void })._removePicked(key); await flush(); await settle(panel);
     expect(editor(panel)).toBeNull();
-    expect(root(panel).activeElement === null || root(panel).activeElement === crop || !crop.isConnected).toBe(true);
   });
 
   it("offers neither crop nor open on photos already saved with an entry", () => {

@@ -140,10 +140,7 @@ describe("temperature stress threshold editor UI", () => {
     await click(el, "Edit thresholds");
     const form = el.shadowRoot!.querySelector("#temperature_stress-editor")!;
     const inputs = [...form.querySelectorAll("input[type='number']")] as HTMLInputElement[];
-    const map = Object.fromEntries(inputs.map(i => [(i.closest("label")?.textContent ?? "").trim(), i.value]));
-    expect(map).toEqual(expect.objectContaining({}));
-    expect(inputs.some(i => i.value === "5")).toBe(true);
-    expect(inputs.some(i => i.value === "7")).toBe(true);
+    expect(inputs.slice(0, 2).map(i => i.value)).toEqual(["5", "7"]);
   });
 
   it("rejects invalid input before issuing a WebSocket call", async () => {
@@ -298,8 +295,7 @@ describe("humidity stress threshold editor UI", () => {
     const { el } = await mountDetail(plant, entities, states);
     await click(el, "Edit thresholds");
     const inputs = [...el.shadowRoot!.querySelectorAll("#humidity_stress-editor input[type='number']")] as HTMLInputElement[];
-    expect(inputs.some(i => i.value === "15")).toBe(true);
-    expect(inputs.some(i => i.value === "20")).toBe(true);
+    expect(inputs.slice(0, 2).map(i => i.value)).toEqual(["15", "20"]);
   });
 
   it("rejects invalid humidity input before issuing a WebSocket call", async () => {
@@ -437,8 +433,7 @@ describe("conductivity stress threshold editor UI", () => {
     const { el } = await mountDetail(plant, entities, states);
     await click(el, "Edit thresholds");
     const inputs = [...el.shadowRoot!.querySelectorAll("#conductivity_stress-editor input[type='number']")] as HTMLInputElement[];
-    expect(inputs.some(i => i.value === "400")).toBe(true);
-    expect(inputs.some(i => i.value === "550")).toBe(true);
+    expect(inputs.slice(0, 2).map(i => i.value)).toEqual(["400", "550"]);
   });
 
   it("rejects invalid conductivity input before issuing a WebSocket call", async () => {
@@ -578,8 +573,7 @@ describe("co2 stress threshold editor UI", () => {
     const { el } = await mountDetail(plant, entities, states);
     await click(el, "Edit thresholds");
     const inputs = [...el.shadowRoot!.querySelectorAll("#co2_stress-editor input[type='number']")] as HTMLInputElement[];
-    expect(inputs.some(i => i.value === "3000")).toBe(true);
-    expect(inputs.some(i => i.value === "2500")).toBe(true);
+    expect(inputs.slice(0, 2).map(i => i.value)).toEqual(["3000", "2500"]);
   });
 
   it("rejects invalid co2 input (ordering) before issuing a WebSocket call", async () => {
@@ -746,8 +740,7 @@ describe("soil temperature stress threshold editor UI", () => {
     const { el } = await mountDetail(plant, entities, states);
     await click(el, "Edit thresholds");
     const inputs = [...el.shadowRoot!.querySelectorAll("#soil_temperature_stress-editor input[type='number']")] as HTMLInputElement[];
-    expect(inputs.some(i => i.value === "8")).toBe(true);
-    expect(inputs.some(i => i.value === "11")).toBe(true);
+    expect(inputs.slice(0, 2).map(i => i.value)).toEqual(["8", "11"]);
   });
 
   it("rejects invalid soil temperature input before issuing a WebSocket call", async () => {
@@ -895,8 +888,7 @@ describe("low battery threshold editor UI", () => {
     const { el } = await mountDetail(plant, entities, states);
     await click(el, "Edit thresholds");
     const inputs = [...el.shadowRoot!.querySelectorAll("#low_battery-editor input[type='number']")] as HTMLInputElement[];
-    expect(inputs.some(i => i.value === "15")).toBe(true);
-    expect(inputs.some(i => i.value === "30")).toBe(true);
+    expect(inputs.slice(0, 2).map(i => i.value)).toEqual(["15", "30"]);
   });
 
   it("rejects invalid low battery input (ordering) before issuing a WebSocket call", async () => {
@@ -1060,8 +1052,7 @@ describe("low light threshold editor UI", () => {
     const { el } = await mountDetail(plant, entities, states);
     await click(el, "Edit thresholds");
     const inputs = [...el.shadowRoot!.querySelectorAll("#low_light-editor input[type='number']")] as HTMLInputElement[];
-    expect(inputs.some(i => i.value === "600")).toBe(true);
-    expect(inputs.some(i => i.value === "900")).toBe(true);
+    expect(inputs.slice(0, 2).map(i => i.value)).toEqual(["600", "900"]);
   });
 
   it("rejects invalid low light input (ordering) before issuing a WebSocket call", async () => {

@@ -609,7 +609,7 @@ describe("care suggestions", () => {
     const backend = careBackend(plantWith({ species: openPlantBook({ soil: SOIL }) }));
     const el = await openCare(backend);
     // The soil text is not a suggestion of its own.
-    expect(carePlan(el).textContent).not.toContain("They show up as suggestions");
+    expect(carePlan(el).querySelector(".suggestion")).toBeNull();
     carePlan(el).querySelector<HTMLButtonElement>("button.btn.tonal")!.click(); await settle(el);
     expect(dialog(el)!.querySelector(".suggestions")).toBeNull();
     [...dialog(el)!.querySelectorAll<HTMLButtonElement>("button.preset")].find(b => b.textContent?.includes("Repot"))!.click(); await settle(el);
@@ -665,7 +665,7 @@ describe("care changes made elsewhere", () => {
     expect(reads(backend)).toBe(before);
     vi.advanceTimersByTime(1);
     await vi.waitFor(() => expect(reads(backend)).toBe(before + 1));
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(reads(backend)).toBe(before + 1);
   });
 
@@ -681,7 +681,7 @@ describe("care changes made elsewhere", () => {
     const { backend, el } = await open();
     const before = reads(backend);
     await withStates(el, backend.h.hass, [entityState("sensor.mock_aloe_moisture", "35"), entityState("binary_sensor.mock_aloe_care_due", "on")]);
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(reads(backend)).toBe(before);
   });
 
@@ -690,8 +690,12 @@ describe("care changes made elsewhere", () => {
     const before = reads(backend);
     (el as unknown as { _formBusy: boolean })._formBusy = true;
     await withStates(el, backend.h.hass, [entityState("binary_sensor.mock_aloe_fertilize_due", "off")]);
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(reads(backend)).toBe(before);
+    // Once the dialog is done, the waiting refresh runs.
+    (el as unknown as { _formBusy: boolean })._formBusy = false;
+    await vi.advanceTimersByTimeAsync(400);
+    await vi.waitFor(() => expect(reads(backend)).toBe(before + 1));
   });
 
   it("does not read again for the echo of its own write", async () => {
@@ -701,7 +705,7 @@ describe("care changes made elsewhere", () => {
     await vi.waitFor(() => expect(backend.h.calls.some(c => c.type === "smart_plants/care_tasks/complete")).toBe(true));
     await vi.waitFor(() => expect(reads(backend)).toBe(before + 1));
     await withStates(el, backend.h.hass, [entityState("binary_sensor.mock_aloe_fertilize_due", "off")]);
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(reads(backend)).toBe(before + 1);
   });
 
@@ -710,7 +714,7 @@ describe("care changes made elsewhere", () => {
     const before = reads(backend);
     await withStates(el, backend.h.hass, [entityState("binary_sensor.mock_aloe_fertilize_due", "off")]);
     el.remove();
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(reads(backend)).toBe(before);
     expect(vi.getTimerCount()).toBe(0);
   });

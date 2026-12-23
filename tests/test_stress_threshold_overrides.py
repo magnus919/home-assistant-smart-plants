@@ -144,7 +144,7 @@ def test_humidity_effective_override_and_null_bit_identical() -> None:
 
 
 @pytest.mark.parametrize(("role", "cls", "keys", "_builtins"), _ROLE_MATRIX)
-async def test_null_overrides_leave_evaluation_bit_identical(
+async def test_null_overrides_without_a_sensor_change_nothing(
     hass: HomeAssistant,
     role: str,
     cls: type[Any],

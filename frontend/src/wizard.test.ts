@@ -274,7 +274,7 @@ describe("three-step creation wizard", () => {
     const pending = deferred<unknown>(); const h = harness([], msg => msg.type === "smart_plants/wizard/preview" ? pending.promise : undefined); const el = await mount(h.hass);
     await toReview(el, "Aloe"); await open(el, "species"); await fill(el, "Search OpenPlantBook", "Aloe"); await click(el, "Search"); await click(el, "Aloe · Aloe vera");
     el.blocked = true; await settle(el); pending.resolve(preview); await settle(el);
-    expect(text(el)).not.toContain("I reviewed and accept");
+    expect(text(el)).not.toContain("Use this species");
   });
 
   it("drops an accepted species when a different search is entered", async () => {

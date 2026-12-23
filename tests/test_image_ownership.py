@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import io
 import os
-import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -58,31 +57,6 @@ def _jpeg(width: int = 200, height: int = 150) -> bytes:
 
 def _images_dir(hass: HomeAssistant) -> Path:
     return Path(hass.config.path(IMAGE_STORAGE_DIRNAME))
-
-
-def test_hacs_style_integration_replacement_preserves_mutable_images(
-    hass: HomeAssistant, tmp_path: Path
-) -> None:
-    integration_dir = Path(hass.config.path("custom_components", DOMAIN))
-    images_dir = _images_dir(hass)
-    integration_dir.mkdir(parents=True)
-    images_dir.mkdir(parents=True)
-    (integration_dir / "old-release.py").write_text("old", encoding="utf-8")
-    image = images_dir / "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp"
-    image.write_bytes(b"user-owned-image")
-
-    replacement = tmp_path / "replacement" / DOMAIN
-    replacement.mkdir(parents=True)
-    (replacement / "new-release.py").write_text("new", encoding="utf-8")
-
-    # HACS replaces only the integration directory under custom_components.
-    shutil.rmtree(integration_dir)
-    shutil.copytree(replacement, integration_dir)
-
-    assert (integration_dir / "new-release.py").is_file()
-    assert not (integration_dir / "old-release.py").exists()
-    assert image.read_bytes() == b"user-owned-image"
-    assert integration_dir not in images_dir.parents
 
 
 async def _setup(hass: HomeAssistant, *, preserve: bool = False) -> MockConfigEntry:

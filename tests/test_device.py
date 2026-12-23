@@ -653,7 +653,7 @@ async def test_manager_create_rejects_invalid_area_id(
 ) -> None:
     entry = await _setup_entry(hass)
     manager: SmartPlantsManager = entry.runtime_data.manager
-    with pytest.raises(Exception):  # noqa: PT011, B017 - SmartPlantsValidationError
+    with pytest.raises(SmartPlantsValidationError):
         await manager.async_create_plant(name="Aloe", area_id=area_id)
 
 

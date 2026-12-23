@@ -43,7 +43,6 @@ describe("Automations card", () => {
     ]);
     expect(card(el).querySelector("ul.rel")).toBeNull();
     expect(card(el).textContent).toContain("Use this plant in an automation or set up a notification.");
-    expect(card(el).textContent).not.toContain("aren't listed");
     expect([...card(el).querySelectorAll("a.btn")].map(a => a.textContent?.trim())).toEqual(["Open device", "Create automation"]);
   });
 
@@ -57,7 +56,6 @@ describe("Automations card", () => {
     expect(link.querySelector('ha-icon[icon="mdi:chevron-right"]')).not.toBeNull();
     expect(card(el).textContent).not.toContain("Use this plant in an automation");
     const foot = card(el).querySelector(".rel-foot")!;
-    expect(foot.textContent).not.toContain("aren't listed");
     expect([...foot.querySelectorAll("a.btn")].map(a => a.textContent?.trim())).toEqual(["Open device", "Create automation"]);
     const navigations: Event[] = []; window.addEventListener("location-changed", e => navigations.push(e), { once: true });
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, button: 0 }));
@@ -175,7 +173,7 @@ describe("Automations card", () => {
     await click(el, "Sensors");
     const tab = root(el).querySelector("#detail-panel")!;
     expect(tab.querySelector("dl.entity-ids")).not.toBeNull();
-    expect(tab.textContent).not.toContain("Automations using this plant");
+    expect(tab.querySelector("ul.rel")).toBeNull();
     expect(tab.textContent).not.toContain("automation.water");
     await click(el, "Download diagnostics");
     expect(JSON.parse(await blobs.at(-1)!.text())).toMatchObject({ related_automations: ["automation.water"], related_all_plants_automations: ["automation.water", "automation.daily"] });

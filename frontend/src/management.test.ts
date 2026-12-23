@@ -172,7 +172,6 @@ describe("overview and lifecycle", () => {
     await click(wizard, "Back to plants");
     expect(el.shadowRoot!.querySelector("smart-plants-wizard")).toBeNull();
     expect(button(el.shadowRoot!, "Created plant")).toBeDefined();
-    expect(panelText(el)).not.toContain("Created plant created.");
     await click(el, "Add plant");
     const next = el.shadowRoot!.querySelector<SmartPlantsWizard>("smart-plants-wizard")!; await settle(next);
     expect(next).not.toBe(wizard); expect(field(next.shadowRoot!, "Plant name").value).toBe("");

@@ -147,7 +147,7 @@ describe("card", () => {
     expect(all).toContain("Target 20–60%");
     expect(all).toContain("21.5 °C");
     expect(all).toMatch(/Watered \d+ (days|weeks|months) ago|Watered last/);
-    expect($(content, "sp-reading-chip[role='battery']") ?? content.shadowRoot!.querySelectorAll("sp-reading-chip").length).toBeTruthy();
+    expect([...content.shadowRoot!.querySelectorAll("sp-reading-chip")].map(chip => (chip as unknown as { role: string }).role)).toEqual(["temperature", "illuminance", "battery"]);
     expect($(content, ".tonal")!.getAttribute("aria-label")).toBe("Watered: Office Aloe");
   });
   it("keeps a short watering time next to the sentence for narrow cards", async () => {
