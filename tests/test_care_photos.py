@@ -1041,7 +1041,7 @@ async def test_minor_22_migrates_and_refuses_photos(
     )
     snapshot = await SmartPlantsStore(hass).async_load()
     assert snapshot.plants["p"].care_events[0].photos == ()
-    assert hass_storage[STORAGE_KEY]["minor_version"] == 23
+    assert hass_storage[STORAGE_KEY]["minor_version"] == 24
 
     hass_storage[STORAGE_KEY] = _stored_inventory(
         [_plant_storage("p", [_event(1, photos=("a" * 32,))])], minor=22

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import import_module
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Protocol
@@ -63,6 +63,7 @@ from .models import (
     validate_soil_temperature_stress_threshold_order,
     validate_temperature_stress_threshold_order,
 )
+from .water_presence import WaterAdapter, WaterConfig, WaterController
 
 if TYPE_CHECKING:
     from .entity import EntityFactory, SmartPlantsEntity
@@ -1439,3 +1440,23 @@ register_role(
 )
 
 ROLE_METADATA: Mapping[str, RoleDefinition] = MappingProxyType(_ROLES)
+
+register_role(
+    RoleDefinition(
+        key="water_presence",
+        config_type=WaterConfig,
+        default_config=WaterConfig,
+        controller_factory=WaterController,
+        measurement_adapter=WaterAdapter(),
+        aggregations=frozenset(),
+        source_domain="binary_sensor",
+        thresholds=(),
+        entities=(),
+        parse_config=WaterConfig.from_storage,
+        serialize_config=lambda config: config.as_storage(),
+        replace_sources=lambda config, sources, _primary: (
+            replace(config, sources=sources) if sources else WaterConfig()
+        ),
+        apply_threshold_overrides=WaterConfig.with_settings,
+    )
+)

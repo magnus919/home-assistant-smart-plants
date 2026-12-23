@@ -258,7 +258,9 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         super().__init__(manager, plant_id, ROLE_SENSOR_STALE)
         # role -> (controller, unsubscribe) while attached; ``None`` detached.
         self._inputs: dict[str, tuple[Any, Callable[[], None]]] | None = None
-        self._written_problems: tuple[dict[str, str], dict[str, str]] | None = None
+        self._written_problems: (
+            tuple[dict[str, str], dict[str, str], str | None] | None
+        ) = None
 
     @property
     def is_on(self) -> bool | None:
@@ -300,7 +302,7 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         if self._problems() != self._written_problems:
             self.async_write_ha_state()
 
-    def _problems(self) -> tuple[dict[str, str], dict[str, str]]:
+    def _problems(self) -> tuple[dict[str, str], dict[str, str], str | None]:
         """Return the input problems and the stress problems of the other roles."""
         evaluations = {}
         for role in STRESS_ROLE_ORDER:
@@ -310,6 +312,7 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         return (
             {problem.role: problem.kind for problem in input_problems(evaluations)},
             {problem.role: problem.kind for problem in stress_problems(evaluations)},
+            getattr(evaluations.get("water_presence"), "value", None),
         )
 
     def _alert_attributes(self) -> dict[str, Any]:
@@ -328,8 +331,10 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         if plant is None:
             return {}
         self._written_problems = self._problems()
-        inputs, stresses = self._written_problems
+        inputs, stresses, water = self._written_problems
+        # The card can show the contact without a new entity or a source ID.
         return {
+            **({"water_presence": water} if water is not None else {}),
             "sources": len(plant.moisture.sources),
             "photo_id": None if plant.image is None else plant.image.id,
             "input_problems": inputs,

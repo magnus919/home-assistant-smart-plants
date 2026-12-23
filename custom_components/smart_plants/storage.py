@@ -79,6 +79,7 @@ _MINOR_STRESS_THRESHOLD_DEFAULTS: Final = 20
 _MINOR_DETECTED_WATERING: Final = 21
 _MINOR_WINTER_THRESHOLDS: Final = 22
 _MINOR_CARE_PHOTOS: Final = 23
+_MINOR_WATER_PRESENCE: Final = 24
 
 # The staleness window every reading was stored with by default before minor
 # 19. It was always written out, so it cannot be told apart from a value a user
@@ -772,6 +773,16 @@ class _SmartPlantsHAStore(Store[dict[str, Any]]):
                 ):
                     raise SmartPlantsInvalidStorageError(
                         "older storage cannot contain care photos"
+                    )
+
+        if old_major_version == 1 and old_minor_version < _MINOR_WATER_PRESENCE:
+            # Optional role. Older records stay unconfigured, including archived plants.
+            for record in [*data["plants"], *(data.get("archived_plants") or [])]:
+                if isinstance(record, dict) and "water_presence" in (
+                    record.get("roles") or {}
+                ):
+                    raise SmartPlantsInvalidStorageError(
+                        "Unexpected legacy water presence role"
                     )
 
         # Home Assistant writes the result back right after this returns.
