@@ -16,6 +16,9 @@ browser then compares the served module bytes with the files on disk.
 The browser tests run in parallel with four workers. To debug one, run Playwright directly, for
 example `npx playwright test snooze --workers=1`.
 
+The tests need port 4179. Set `PORT` to another one if it is in use, for example by the tests of a
+second checkout.
+
 ## Harnesses
 
 - `harness.html` loads only the packaged `smart-plants-panel.js`. It doesn't load TypeScript
@@ -62,4 +65,4 @@ The dark scans use synthetic Home Assistant theme tokens, not a real theme.
 
 Results are git-ignored. `frontend/playwright-report/` holds the report with axe results and
 screenshots. Open it with `npx playwright show-report`. Screenshots are for inspection, not
-pixel comparisons.
+pixel comparisons. When the browser tests fail in CI, the run keeps this report as an artifact.

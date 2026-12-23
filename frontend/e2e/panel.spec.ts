@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import type { Evaluation, HADevice, HAEntity, HAState, PlantRecord } from "../src/types.js";
 import { noOverflow } from "./audit.js";
+import { origin } from "./origin.js";
 
 // Type-only imports cannot load application source in the browser. All behavior
 // below is exercised through accessible controls in the packaged ESM artifact.
@@ -393,7 +394,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/*", async route => {
     const target = new URL(route.request().url());
     const allowed = [url, "/frontend/e2e/harness.js", "/custom_components/smart_plants/frontend/smart-plants-panel.js"];
-    if (target.origin === "http://127.0.0.1:4179" && allowed.includes(target.pathname)) await route.continue();
+    if (target.origin === origin && allowed.includes(target.pathname)) await route.continue();
     else { throw new Error(`Unmocked browser request: ${target.href}`); }
   });
   await page.routeWebSocket("**/*", () => { throw new Error("Real WebSocket IO is forbidden in the artifact harness"); });
