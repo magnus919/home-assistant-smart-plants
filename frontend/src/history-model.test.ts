@@ -152,6 +152,11 @@ describe("history text", () => {
       forecast: "Erreicht 30 % in etwa 4 Tagen.",
     });
   });
+  it("formats every statistic in the configured temperature unit", () => {
+    const f = createLocalizer({ config: { unit_system: { temperature: "°F" } } });
+    expect(historySummary(f, "Temperature", "24h", [point(0, 0, 1), point(1, 10, 1)], "°C"))
+      .toContain("from 32 °F to 50 °F, lowest 30.2 °F, highest 51.8 °F");
+  });
   it("summarizes the chart in one sentence", () => {
     expect(historySummary(ENGLISH, "Soil moisture", "7d", [point(0, 62, 1), point(1, 38.04, 0.5), point(2, 41)], "%"))
       .toBe("Soil moisture, last 7 days: from 62% to 41%, lowest 37.5%, highest 63%");

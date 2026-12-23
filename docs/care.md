@@ -251,7 +251,8 @@ A reading task shows one of these states:
 | *No reading* | The sensor gives no number. The task keeps its state until a reading arrives. |
 
 If the reading passes **Due again after** (or the value itself, without it) before you select
-**Done**, the task stops being due.
+**Done**, the task stops being due. The examples here use °C; with Home Assistant set to °F, the
+editor shows and takes temperatures in °F.
 Reading tasks have no **Skip this time** and no next due date, and they keep running during a
 rest period.
 

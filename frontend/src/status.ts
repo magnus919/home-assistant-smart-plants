@@ -1,3 +1,4 @@
+import { displayNumber } from "./temperature.js";
 // Plant status and reading presentation shared by the overview, the plant page
 // and the create wizard. Status and role icons are Material Design Icons names
 // resolved by Home Assistant's own icon set through `ha-icon`, so the panel
@@ -72,6 +73,7 @@ export interface TargetRange { min: number | null; target?: number | null; max: 
 // A value with its unit, following the catalog's spacing for percentages.
 export function formatValue(l: Localizer, value: number, unit: string): string {
   if (unit === "%") return l.percent(value);
+  if (unit === "°C") return `${l.number(displayNumber(l, value, unit))} ${l.temperatureUnit}`;
   return unit ? `${l.number(value)} ${unit}` : l.number(value);
 }
 
@@ -81,7 +83,7 @@ export function formatRange(l: Localizer, role: ReadingRole, range: TargetRange 
   const { min, max } = range;
   if (role === "battery" && min !== null) return l.t("range.low_below", { value: formatValue(l, min, unit) });
   if (min !== null && max !== null) {
-    return l.t("range.between", { min: l.number(min), max: formatValue(l, max, unit) });
+    return l.t("range.between", { min: l.number(displayNumber(l, min, unit)), max: formatValue(l, max, unit) });
   }
   if (min !== null) return l.t("range.at_least", { value: formatValue(l, min, unit) });
   if (max !== null) return l.t("range.at_most", { value: formatValue(l, max, unit) });

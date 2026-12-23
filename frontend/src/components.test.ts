@@ -171,6 +171,15 @@ describe("sp-history-chart", () => {
     slider.dispatchEvent(new Event("blur")); await chart.updateComplete;
     expect(chart.shadowRoot!.querySelectorAll(".cursor")).toHaveLength(0);
   });
+  it("shows the axis and the readout in Home Assistant's temperature unit", async () => {
+    const series = { ...props, points: [at(3, 10), at(2, 20), at(1, 15)], unit: "°C", band: null, markers: [], bandLabel: "" };
+    const axis = (chart: LitElement) => [...chart.shadowRoot!.querySelectorAll("svg text[text-anchor=end]")].map(tick => Number(tick.textContent));
+    const celsius = await mount("sp-history-chart", series);
+    const fahrenheit = await mount("sp-history-chart", { ...series, l: createLocalizer({ config: { unit_system: { temperature: "°F" } } }) });
+    expect(axis(celsius).length).toBeGreaterThan(1);
+    expect(axis(fahrenheit)).toEqual(axis(celsius).map(tick => tick * 9 / 5 + 32));
+    expect(fahrenheit.shadowRoot!.querySelector("input[type=range]")!.getAttribute("aria-valuetext")).toMatch(/: 59 °F \(57\.2–60\.8 °F\)$/);
+  });
   it("keeps the readout when the panel re-renders with the same series", async () => {
     const chart = await mount("sp-history-chart", props);
     const slider = chart.shadowRoot!.querySelector<HTMLInputElement>("input[type=range]")!;

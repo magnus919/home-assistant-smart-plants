@@ -1,3 +1,4 @@
+import { temperatureLimits } from "./temperature.js";
 import { ENGLISH, isMessageKey } from "./localize.js";
 import type { Localizer, MessageKey } from "./localize.js";
 import type { HADevice, HAEntity, HAState, MoistureInput, MoistureRoleConfig, PlantPlacement, PlantRecord, PlantSpecies, RoleSourceConfig, RoleSourceInput, SensorSource, SpeciesSnapshot } from "./types.js";
@@ -135,14 +136,14 @@ export function validateTemperatureStressOverrides(input: TemperatureStressInput
   const parsed: Partial<Record<TemperatureStressKey, number | null>> = {};
   for (const key of TEMPERATURE_STRESS_KEYS) {
     const result = parseTemperatureStressField(input[key]);
-    if (result === "invalid") return { values: {} as Record<TemperatureStressKey, number | null>, error: l.t("threshold_error.temperature_stress") };
+    if (result === "invalid") return { values: {} as Record<TemperatureStressKey, number | null>, error: l.t("threshold_error.temperature_stress", temperatureLimits(l, false)) };
     parsed[key] = result;
   }
   const values = parsed as Record<TemperatureStressKey, number | null>;
   const eff = (k: TemperatureStressKey) => values[k] ?? defaults[k]!;
   const ct = eff("cold_threshold_celsius"), cc = eff("cold_clear_celsius"), hc = eff("hot_clear_celsius"), ht = eff("hot_threshold_celsius");
   if (!(ct < cc && cc < hc && hc < ht) || cc - ct < _TEMP_MIN_HYST || ht - hc < _TEMP_MIN_HYST || hc - cc < _TEMP_MIN_STABLE) {
-    return { values, error: l.t("threshold_error.temperature_stress") };
+    return { values, error: l.t("threshold_error.temperature_stress", temperatureLimits(l, false)) };
   }
   return { values, error: null };
 }
@@ -361,14 +362,14 @@ export function validateSoilTemperatureStressOverrides(input: SoilTemperatureStr
   const parsed: Partial<Record<SoilTemperatureStressKey, number | null>> = {};
   for (const key of SOIL_TEMPERATURE_STRESS_KEYS) {
     const result = parseSoilTemperatureStressField(input[key]);
-    if (result === "invalid") return { values: {} as Record<SoilTemperatureStressKey, number | null>, error: l.t("threshold_error.soil_temperature_stress") };
+    if (result === "invalid") return { values: {} as Record<SoilTemperatureStressKey, number | null>, error: l.t("threshold_error.soil_temperature_stress", temperatureLimits(l, true)) };
     parsed[key] = result;
   }
   const values = parsed as Record<SoilTemperatureStressKey, number | null>;
   const eff = (k: SoilTemperatureStressKey) => values[k] ?? SOIL_TEMPERATURE_STRESS_BUILTIN_DEFAULTS[k];
   const ct = eff("cold_threshold_celsius"), cc = eff("cold_clear_celsius"), hc = eff("hot_clear_celsius"), ht = eff("hot_threshold_celsius");
   if (!(ct < cc && cc < hc && hc < ht) || cc - ct < _SOIL_TEMP_MIN_HYST || ht - hc < _SOIL_TEMP_MIN_HYST || hc - cc < _SOIL_TEMP_MIN_STABLE) {
-    return { values, error: l.t("threshold_error.soil_temperature_stress") };
+    return { values, error: l.t("threshold_error.soil_temperature_stress", temperatureLimits(l, true)) };
   }
   return { values, error: null };
 }

@@ -1,3 +1,4 @@
+import { temperatureLimits } from "./temperature.js";
 // Winter values: thresholds that replace a plant's normal ones while it rests
 // or stands in dormant storage. The editor works with simple bounds ("Too cold
 // below"); the values where an alert turns off again keep the plant's normal
@@ -170,7 +171,7 @@ export function validateWinterRole(role: WinterRole, fields: Record<string, stri
   // The light clear value keeps the normal distance above the target and
   // can't pass the 200,000 lx limit, so the target's upper bound depends on it.
   const lightMax = LOW_LIGHT_MAX_LUX - (normal.clear_lux! - normal.target_lux!);
-  const fail = { values: null, error: role === "illuminance" ? l.t(spec.error, { max: l.number(lightMax) }) : l.t(spec.error), invalid: spec.fields.map(field => field.key) };
+  const fail = { values: null, error: role === "illuminance" ? l.t(spec.error, { max: l.number(lightMax) }) : l.t(spec.error, temperatureLimits(l, role === "soil_temperature")), invalid: spec.fields.map(field => field.key) };
   const empty = spec.fields.filter(field => parseField(fields[field.key]) === null).map(field => field.key);
   if (empty.length) return { values: null, error: l.t("winter.error_empty"), invalid: empty };
   const bounds = Object.fromEntries(spec.fields.map(field => [field.key, parseField(fields[field.key])!]));
@@ -204,6 +205,12 @@ export function winterPayload(plant: PlantRecord, draft: WinterDraft, l: Localiz
     const fields = draft[role];
     if (!fields) { if (stored?.[role]) out[role] = stored[role]; continue; }
     const normal = normalThresholds(plant, role);
+    const existing = stored?.[role];
+    if (WINTER_SPECS[role].unit === "°C" && WINTER_SPECS[role].fields.every(({ key }) =>
+      parseField(fields[key]) === (existing ?? normal)[key])) {
+      if (existing && !sameValues(existing, normal)) out[role] = existing;
+      continue;
+    }
     const result = validateWinterRole(role, fields, normal, l);
     if (result.error || !result.values) { errors[role] = result.error ?? l.t(WINTER_SPECS[role].error); invalid[role] = result.invalid; continue; }
     if (!sameValues(result.values, normal)) out[role] = result.values;
@@ -213,7 +220,9 @@ export function winterPayload(plant: PlantRecord, draft: WinterDraft, l: Localiz
 
 // "Same as normal" or "Normally 15 %" under a field.
 export function fieldHint(l: Localizer, role: WinterRole, key: string, text: string | undefined, normal: Record<string, number>): { text: string; changed: boolean } {
-  const value = parseField(text);
+  const entered = parseField(text);
+  // A temperature typed in °F is saved in steps of 0.1 °C.
+  const value = entered !== null && WINTER_SPECS[role].unit === "°C" ? round1(entered) : entered;
   const normalValue = normal[key]!;
   if (value !== null && Math.abs(value - normalValue) < 1e-9) return { text: l.t("winter.same"), changed: false };
   return { text: l.t("winter.normally", { value: formatValue(l, normalValue, WINTER_SPECS[role].unit) }), changed: true };

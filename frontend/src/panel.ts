@@ -1,3 +1,4 @@
+import { displayField, displayNumber, displayUnit, sourceField } from "./temperature.js";
 import { LitElement, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import type { PropertyValues } from "lit";
@@ -2964,7 +2965,7 @@ export class SmartPlantsPanel extends LitElement {
         const thresholds = row.status === "not_configured" ? [] : effectiveThresholds(plant, row.role, this._entities, this._states, l);
         // The <dt> names the row and the <dd> text carries the status; ARIA
         // prohibits aria-label on the definition role, so none is set here.
-        return html`<dt>${row.label}</dt><dd class=${"status-" + row.status}>${this._problemStatusText(row.status)}${row.reason ? html` — ${this._problemReason(row.reason)}` : nothing}${thresholds.length ? html`<ul class="thresholds" aria-label=${l.t("section.effective_thresholds_label", { label: row.label })}>${thresholds.map(t => html`<li><span class="threshold-label">${t.label}</span>: <span class="threshold-value">${t.value === null ? "—" : `${l.number(t.value)} ${t.unit}`}</span></li>`)}</ul>` : nothing}</dd>`;
+        return html`<dt>${row.label}</dt><dd class=${"status-" + row.status}>${this._problemStatusText(row.status)}${row.reason ? html` — ${this._problemReason(row.reason)}` : nothing}${thresholds.length ? html`<ul class="thresholds" aria-label=${l.t("section.effective_thresholds_label", { label: row.label })}>${thresholds.map(t => html`<li><span class="threshold-label">${t.label}</span>: <span class="threshold-value">${t.value === null ? "—" : `${l.number(displayNumber(l, t.value, t.unit))} ${displayUnit(l, t.unit)}`}</span></li>`)}</ul>` : nothing}</dd>`;
       })}</dl></section>`;
   }
   private _problemStatusText(status: string): string {
@@ -2995,7 +2996,7 @@ export class SmartPlantsPanel extends LitElement {
         const spec = _EDITOR_BY_PROBLEM_ROLE[row.role]!;
         const thresholds = effectiveThresholds(plant, row.role, this._entities, this._states, l);
         const editing = this._thresholdRole === row.role && this._thresholdEdits !== null;
-        return html`<dt>${row.label}</dt><dd>${thresholds.length ? html`<ul class="thresholds" aria-label=${l.t("section.effective_thresholds_label", { label: row.label })}>${thresholds.map(t => html`<li><span class="threshold-label">${t.label}</span>: <span class="threshold-value">${t.value === null ? "—" : `${l.number(t.value)} ${t.unit}`}</span></li>`)}</ul>` : nothing}
+        return html`<dt>${row.label}</dt><dd>${thresholds.length ? html`<ul class="thresholds" aria-label=${l.t("section.effective_thresholds_label", { label: row.label })}>${thresholds.map(t => html`<li><span class="threshold-label">${t.label}</span>: <span class="threshold-value">${t.value === null ? "—" : `${l.number(displayNumber(l, t.value, t.unit))} ${displayUnit(l, t.unit)}`}</span></li>`)}</ul>` : nothing}
           <button class="threshold-toggle btn outline sm" type="button" aria-expanded=${editing ? "true" : "false"} aria-controls=${`${row.role}-editor`} ?disabled=${this._formBusy || this._blocked || !!this._conflict} @click=${() => this._toggleThresholdEdit(spec, plant)}>${editing ? l.t("section.advanced_diagnostics_cancel_edit") : l.t("section.advanced_diagnostics_edit_thresholds")}</button>${editing ? this._renderThresholdEditor(spec, plant) : nothing}</dd>`;
       })}</dl>` : html`<p>${l.t("other_targets.none")}</p>`}
       ${!winterThresholds(plant) && winterEditorRoles(plant).length ? html`<div class="winter-entry"><ha-icon aria-hidden="true" icon="mdi:snowflake"></ha-icon><span>${l.t("winter.add_hint")}</span>
@@ -3081,7 +3082,7 @@ export class SmartPlantsPanel extends LitElement {
     const error = this._thresholdError ? spec.validate(edits, l, inherited.values).error : null;
     const invalid = error ? invalidThresholdKeys(THRESHOLD_RULES[spec.problemRole]!, edits, inherited.values) : [];
     const errorId = `${spec.problemRole}-error`;
-    const field = (key: string) => html`<label>${l.t(spec.labels[key]!, { unit: spec.unit })}<input type="number" step=${spec.step} min=${spec.min} max=${spec.max} inputmode="decimal" .value=${edits[key]} aria-invalid=${invalid.includes(key) ? "true" : "false"} aria-describedby=${invalid.includes(key) ? `${errorId} ${spec.problemRole}-${key}-hint` : `${spec.problemRole}-${key}-hint`} @input=${(e: Event) => this._editThreshold({ [key]: (e.target as HTMLInputElement).value }, spec, plant)}></label><small id=${`${spec.problemRole}-${key}-hint`}>${l.t(inherited.species.has(key) ? "threshold.species_default_effective" : "threshold.default_effective", { default: l.number(inherited.values[key]!), unit: spec.unit })}</small><button type="button" @click=${() => this._editThreshold({ [key]: "" }, spec, plant)}>${l.t("threshold.inherit")}</button>`;
+    const field = (key: string) => html`<label>${l.t(spec.labels[key]!, { unit: displayUnit(l, spec.unit) })}<input type="number" step=${spec.step} min=${displayField(l, spec.min, spec.unit)} max=${displayField(l, spec.max, spec.unit)} inputmode="decimal" .value=${displayField(l, edits[key] ?? "", spec.unit)} aria-invalid=${invalid.includes(key) ? "true" : "false"} aria-describedby=${invalid.includes(key) ? `${errorId} ${spec.problemRole}-${key}-hint` : `${spec.problemRole}-${key}-hint`} @input=${(e: Event) => this._editThreshold({ [key]: sourceField(l, (e.target as HTMLInputElement).value, spec.unit, this._thresholdBaseline?.[key]) }, spec, plant)}></label><small id=${`${spec.problemRole}-${key}-hint`}>${l.t(inherited.species.has(key) ? "threshold.species_default_effective" : "threshold.default_effective", { default: l.number(displayNumber(l, inherited.values[key]!, spec.unit)), unit: displayUnit(l, spec.unit) })}</small><button type="button" @click=${() => this._editThreshold({ [key]: "" }, spec, plant)}>${l.t("threshold.inherit")}</button>`;
     return html`<div id=${`${spec.problemRole}-editor`} class="threshold-editor" role="group" aria-label=${l.t("threshold.group_label", { label: l.t(`problem_phrase.${spec.problemRole}`) })}>
       <p>${l.t(spec.problemRole === "low_light" ? "threshold.intro_light" : "threshold.intro")}</p>
       <fieldset ?disabled=${this._formBusy || this._blocked || !!this._conflict}>
@@ -3100,6 +3101,12 @@ export class SmartPlantsPanel extends LitElement {
     const { values, error } = spec.validate(this._thresholdEdits, this._l, this._inheritedThresholds(spec, plant).values);
     if (error) { this._thresholdError = error; this._focusInvalid(`#${spec.problemRole}-editor`); return; }
     this._thresholdError = "";
+    if (spec.unit === "°C" && this._thresholdBaseline) {
+      for (const key of spec.keys) {
+        const original = this._thresholdBaseline[key];
+        if (original && original === this._thresholdEdits[key]) values[key] = Number(original);
+      }
+    }
     const hass = this.hass;
     await this._mutate(() => api.setThresholdOverrides(hass, plant.id, plant.revision, spec.configRole, values), false, undefined, false, () => this._l.t(`threshold_saved.${spec.problemRole}`));
     if (!this._error) {
@@ -3743,8 +3750,8 @@ export class SmartPlantsPanel extends LitElement {
         const hintId = `winter-${role}-${field.key}-hint`;
         const bad = !!error && invalid.includes(field.key);
         return html`<div class="winter-field"><label>${l.t(field.label)}<span class="field-suffix"><input type="number" step=${spec.step} inputmode="decimal" class=${warn ? "warn" : hint.changed ? "changed" : ""}
-            .value=${fields[field.key] ?? ""} aria-invalid=${bad ? "true" : "false"} aria-describedby=${bad ? `${hintId} ${errorId}` : hintId}
-            @input=${(e: Event) => this._editWinter(role, { [field.key]: (e.target as HTMLInputElement).value })}><span aria-hidden="true">${spec.unit}</span></span></label>
+            .value=${displayField(l, fields[field.key] ?? "", spec.unit)} aria-invalid=${bad ? "true" : "false"} aria-describedby=${bad ? `${hintId} ${errorId}` : hintId}
+            @input=${(e: Event) => this._editWinter(role, { [field.key]: sourceField(l, (e.target as HTMLInputElement).value, spec.unit, this._winterBase?.[role]?.[field.key]) })}><span>${displayUnit(l, spec.unit)}</span></span></label>
           <small id=${hintId} class=${warn ? "warn" : ""}>${warn ? warning : hint.text}${role === "illuminance" ? html` · ${l.t("winter.light_off_hint")}` : nothing}</small></div>`;
       })}</div>
       ${error ? html`<p class="error-text small" id=${errorId} role="alert">${error}</p>` : nothing}

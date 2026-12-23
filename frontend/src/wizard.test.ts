@@ -118,6 +118,13 @@ describe("three-step creation wizard", () => {
     expect(h.calls.some(c => String(c.type).startsWith("smart_plants/roles/"))).toBe(false);
   });
 
+  it("shows suggested air and soil sensors in Fahrenheit", async () => {
+    const el = await mount({ ...harness([]).hass, config: { unit_system: { temperature: "°F" } } });
+    await fill(el, "Plant name", "Fern"); await fill(el, "Area", "kitchen"); await click(el, "Next");
+    expect(text(el)).toContain("Temperature · now 70.7 °F");
+    expect(text(el)).toContain("Soil temperature · now 64.4 °F");
+  });
+
   it("suggests sensors from the chosen area by entity or device area, never the plant integration's own sensors", async () => {
     const el = await mount(harness([]).hass);
     await fill(el, "Plant name", "Fern"); await click(el, "Next");

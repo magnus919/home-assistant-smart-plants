@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The panel shows and takes temperatures in Home Assistant's unit, also in °F: air and soil
+  readings, history, species ranges, thresholds, winter values and care tasks. Saving an
+  unchanged value keeps it exactly.
 - A yearly care task with a long range of months, such as January to December, no longer skips a
   year: a Done or **Skip this time** near the end of one range doesn't count for the next one too.
 - Logging a watering that takes the place of one Smart Plants detected keeps the note you had
