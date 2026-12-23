@@ -152,7 +152,8 @@ from .storage import (
     SmartPlantsStore,
     _utcnow_iso,
 )
-from .watering_detector import DETECTION_QUIET
+from .water_presence import WaterController
+from .watering_detector import DETECTION_QUIET, recent_watering
 from .winter import (
     effective_thresholds,
     winter_config,
@@ -830,6 +831,8 @@ class SmartPlantsManager:
             set_detection = getattr(controller, "set_watering_detection", None)
             if plant.detects_waterings() and callable(set_detection):
                 set_detection(self._handle_detected_watering)
+        elif isinstance(controller, WaterController):
+            controller.set_watering_detection(self._handle_detected_watering)
         by_role[definition.key] = controller
         if start:
             controller.start()
@@ -1124,7 +1127,7 @@ class SmartPlantsManager:
 
     @callback
     def _handle_detected_watering(self, plant_id: str, when: datetime) -> bool:
-        """Log a watering the soil moisture showed; return whether it will be."""
+        """Log a watering detected by a sensor; return whether it will be."""
         if self._closing or self._unavailable:
             return False
         # Not eager: the controller is still evaluating the reading and starts
@@ -1476,6 +1479,18 @@ class SmartPlantsManager:
             self._raise_if_unavailable()
             current = self._require_plant(plant_id)
             self._require_optional_expected_revision(current, expected_revision)
+            # Both probes may report the same refill before either write finishes.
+            # Compare against the committed history while holding the mutation lock.
+            if (
+                kind == "watering"
+                and provenance == "sensor"
+                and getattr(current.role_config("water_presence"), "log_refills", False)
+            ):
+                when = dt_util.parse_datetime(occurred_at)
+                if when is not None and when.tzinfo is not None:
+                    logged = recent_watering(when, current.care_events)
+                    if logged is not None:
+                        return current, logged
             updated, event = _with_care_event(
                 current,
                 kind=kind,

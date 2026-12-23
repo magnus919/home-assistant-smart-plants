@@ -979,3 +979,60 @@ async def test_a_detected_watering_gets_the_local_date(
     current = manager.get_plant(plant.id)
     assert current is not None
     assert care_summary(current.care_events)["last_watered_local_date"] == "2026-11-23"
+
+
+@pytest.mark.parametrize("order", ["soil_first", "tray_first", "same_tick"])
+async def test_tray_and_soil_share_one_watering(
+    hass: HomeAssistant, freezer: Any, order: str
+) -> None:
+    freezer.move_to(T0)
+    manager = await _setup(hass)
+    plant = await _plant(manager, hass)
+    tray = "binary_sensor.mock_tray"
+    attrs = {"device_class": "moisture"}
+    hass.states.async_set(tray, "off", attrs)
+    plant = await manager.async_set_role_sources(
+        plant.id,
+        role="water_presence",
+        expected_revision=plant.revision,
+        sources=[{"entity_id": tray}],
+    )
+    await manager.async_set_role_threshold_overrides(
+        plant.id,
+        role="water_presence",
+        expected_revision=plant.revision,
+        values={"log_refills": True},
+    )
+    await hass.async_block_till_done()
+    when = T0 + timedelta(minutes=1)
+    freezer.move_to(when)
+    events = [(tray, "on", attrs), (SOIL, "95", PERCENT)]
+    if order == "soil_first":
+        events.reverse()
+    for entity, value, attributes in events:
+        hass.states.async_set(entity, value, attributes)
+        if order != "same_tick":
+            await hass.async_block_till_done()
+    await hass.async_block_till_done()
+    (event,) = _waterings(manager, plant.id)
+    assert event.provenance == "sensor"
+    assert dt_util.parse_datetime(event.occurred_at) == when
+    for delta in (timedelta(hours=6) - timedelta(seconds=1), timedelta(hours=6)):
+        freezer.move_to(when + delta)
+        hass.states.async_set(tray, "off", attrs)
+        await hass.async_block_till_done()
+        hass.states.async_set(tray, "on", attrs)
+        await hass.async_block_till_done()
+    assert [
+        dt_util.parse_datetime(e.occurred_at) for e in _waterings(manager, plant.id)
+    ] == [when, when + timedelta(hours=6)]
+    await manager.async_add_watering(
+        plant.id,
+        expected_revision=None,
+        occurred_at=(when + timedelta(hours=6, minutes=1)).isoformat(),
+        note="Refilled",
+    )
+    assert sorted(e.provenance for e in _waterings(manager, plant.id)) == [
+        "manual",
+        "sensor",
+    ]
