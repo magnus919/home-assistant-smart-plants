@@ -107,6 +107,11 @@ state.seedHistory = () => {
 // for a11y-only specs; leaves existing tests undisturbed.
 state.seedDiagnostics = () => {
   const diag = plant(50, "Diagnostics Plant", { category: "Test", placement: { mode: "indoor", exposure: "partial_sun", rain_exposure: "none", container: true } });
+  if (params.has("fahrenheit")) {
+    for (const role of ["temperature", "soil_temperature"]) {
+      diag.roles[role] = { ...copy(roleDefaults[role]), stress_threshold_overrides: { cold_threshold_celsius: 10.3, cold_clear_celsius: 12, hot_clear_celsius: 32, hot_threshold_celsius: 35 } };
+    }
+  }
   state.plants.push(diag);
   state.devices.push(deviceFor(diag, "office"));
   state.evaluations[diag.id] = { ...unavailable, reasons: ["No moisture source is assigned for this plant."] };
@@ -601,6 +606,8 @@ async function respond(message) {
       if (!accepted || accepted.plant_id !== p.id || accepted.revision !== p.revision || accepted.operation !== message.operation || message.confirmed !== true) reject("invalid_format");
       return { plant: revise(p, { species: { provider: accepted.provider, snapshot: accepted.snapshot }, roles: { ...p.roles, moisture: { ...p.roles.moisture, threshold_defaults: defaults(true) } } }) };
     }
+    case "smart_plants/roles/set_threshold_overrides":
+      return { plant: revise(p, { roles: { ...p.roles, [message.role]: { ...p.roles[message.role], stress_threshold_overrides: message.values } } }) };
     case "smart_plants/roles/set_sources": {
       const role = roleConfig(p, message.role);
       const primary = message.sources.some(s => s.entity_id === role.primary_entity_id) ? role.primary_entity_id : null;
@@ -990,7 +997,7 @@ const language = params.get("lang") ?? "en";
 document.documentElement.lang = language;
 // `?tz=UTC` sets Home Assistant's time zone; without it the panel uses the browser's.
 const timeZone = params.get("tz");
-panel.hass = { auth: { accessToken: "playwright-token" }, connection, language, ...(params.has("notifications") ? { services: { notify: { send_message: {}, notify: {}, mobile_app_mock_phone: {} } } } : {}), locale: { language, number_format: "language", time_format: "language", date_format: "language" }, user: { is_admin: true, name: "Synthetic browser admin" }, ...(timeZone ? { config: { time_zone: timeZone } } : {}) };
+panel.hass = { auth: { accessToken: "playwright-token" }, connection, language, ...(params.has("notifications") ? { services: { notify: { send_message: {}, notify: {}, mobile_app_mock_phone: {} } } } : {}), locale: { language, number_format: "language", time_format: "language", date_format: "language" }, user: { is_admin: true, name: "Synthetic browser admin" }, config: { time_zone: timeZone, unit_system: { temperature: params.has("fahrenheit") ? "°F" : "°C" } } };
 panel.panel = { title: "Smart Plants", url_path: "smart-plants" };
 // Home Assistant hands the panel the part of the address after its URL as
 // `route` whenever the address changes under the panel.

@@ -1,3 +1,4 @@
+import { displayField, displayUnit, sourceField } from "../temperature.js";
 // Care plan card on the plant's Care tab, the care task editor and the
 // Automate… sheet. Pure render functions: the panel owns state and writes.
 import { css, html, nothing } from "lit";
@@ -259,9 +260,9 @@ function readingFields(ctx: TaskEditorContext, err: (field: keyof DraftErrors) =
       <label>${l.t("care_plan.due_when")}<select @change=${(e: Event) => ctx.onChange({ condition: (e.target as HTMLSelectElement).value === "above" ? "above" : "below" })}>
         <option value="below" ?selected=${draft.condition === "below"}>${l.t("care_plan.below")}</option>
         <option value="above" ?selected=${draft.condition === "above"}>${l.t("care_plan.above")}</option></select></label>
-      <label>${l.t("care_plan.value")}<span class="suffix-field"><input type="text" inputmode="decimal" required .value=${draft.value} placeholder=${l.t("care_plan.value_placeholder")}
+      <label>${l.t("care_plan.value")}<span class="suffix-field"><input type="text" inputmode="decimal" required .value=${displayField(l, draft.value, unit)} placeholder=${l.t("care_plan.value_placeholder")}
           aria-invalid=${errors.value ? "true" : "false"} aria-describedby=${errors.value ? "task-value-error" : nothing}
-          @input=${(e: Event) => ctx.onChange({ value: (e.target as HTMLInputElement).value })}>${unit ? html`<span class="suffix">${unit}</span>` : nothing}</span></label></div>
+          @input=${(e: Event) => ctx.onChange({ value: taskInput(l, unit, (e.target as HTMLInputElement).value) })}>${unit ? html`<span class="suffix">${displayUnit(l, unit)}</span>` : nothing}</span></label></div>
     ${fieldError("task-value-error", err("value"))}
     ${suggestion === null ? nothing : value === suggestion
       ? html`<div class="note-hint small"><ha-icon aria-hidden="true" icon="mdi:book-open-variant"></ha-icon><span>${l.t("care_plan.min_temp_applied")}</span></div>`
@@ -310,9 +311,9 @@ function readingMore(ctx: TaskEditorContext, err: (field: keyof DraftErrors) => 
         : html`<label>${l.t("care_plan.for_hours")}<span class="suffix-field"><input type="number" inputmode="decimal" min="0" max=${MAX_FOR_HOURS} step="any" .value=${draft.forHours}
           aria-invalid=${errors.forHours ? "true" : "false"} aria-describedby=${describe("task-for-hint", !!errors.forHours, "task-for-error")}
           @input=${(e: Event) => ctx.onChange({ forHours: (e.target as HTMLInputElement).value })}><span class="suffix">${l.t("care_plan.hours")}</span></span></label>`}
-      <label>${l.t(draft.condition === "below" ? "care_plan.reset_after_above" : "care_plan.reset_after_below")}<span class="suffix-field"><input type="text" inputmode="decimal" .value=${draft.resetValue} placeholder=${draft.value.trim()}
+      <label>${l.t(draft.condition === "below" ? "care_plan.reset_after_above" : "care_plan.reset_after_below")}<span class="suffix-field"><input type="text" inputmode="decimal" .value=${displayField(l, draft.resetValue, unit)} placeholder=${displayField(l, draft.value.trim(), unit)}
           aria-invalid=${errors.resetValue ? "true" : "false"} aria-describedby=${describe("task-reset-hint", !!errors.resetValue, "task-reset-error")}
-          @input=${(e: Event) => ctx.onChange({ resetValue: (e.target as HTMLInputElement).value })}>${unit ? html`<span class="suffix">${unit}</span>` : nothing}</span></label></div>
+          @input=${(e: Event) => ctx.onChange({ resetValue: taskInput(l, unit, (e.target as HTMLInputElement).value) })}>${unit ? html`<span class="suffix">${displayUnit(l, unit)}</span>` : nothing}</span></label></div>
     ${forecast ? nothing : fieldError("task-for-error", err("forHours"))}${fieldError("task-reset-error", err("resetValue"))}
     ${forecast ? html`<span class="small muted" id="task-ahead-hint">${l.t("care_plan.look_ahead_hint")}</span>` : html`<span class="small muted" id="task-for-hint">${l.t("care_plan.for_hours_hint")}</span>`}
     <span class="small muted" id="task-reset-hint">${l.t("care_plan.reset_hint")}</span></div>`;
@@ -539,3 +540,10 @@ export const carePlanStyles = css`
     .restline > .btn { grid-column: 2; justify-self: start; margin-inline-start: -12px; }
   }
 `;
+
+// Reading schedules accept at most three decimal places in the source unit.
+function taskInput(l: Localizer, unit: string, text: string): string {
+  if (unit !== "°C" || l.temperatureUnit !== "°F") return text;
+  const n = parseNumber(text);
+  return n === null ? text : String(Number(Number(sourceField(l, String(n), unit)).toFixed(3)));
+}

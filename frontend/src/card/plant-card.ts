@@ -175,7 +175,10 @@ export class SmartPlantsPlantCardContent extends LitElement {
     this._syncPhoto();
   }
 
-  private get _l(): Localizer { return createLocalizer(this.hass); }
+  private get _l(): Localizer {
+    // Card readings and thresholds already share the entity's unit.
+    return createLocalizer(this.hass ? { ...this.hass, config: {} } : undefined);
+  }
   private get _timeZone(): string | undefined { return typeof this.hass?.config?.time_zone === "string" ? this.hass.config.time_zone : undefined; }
   private get _admin(): boolean { return this.hass?.user?.is_admin === true; }
 

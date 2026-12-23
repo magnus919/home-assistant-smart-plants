@@ -1,3 +1,4 @@
+import { displayNumber } from "./temperature.js";
 import { html, nothing } from "lit";
 import { builtin, detectsWaterings, keys, ownEntityIds, placements, resolveSource, rolePhrase, roleSourceWarning, singleSourcePrimary, sourceWarning, speciesCommonName, speciesRangesNotApplied } from "./model.js";
 import type { RoleSourceSpec } from "./model.js";
@@ -121,16 +122,20 @@ export function snapshotView(l: Localizer, snapshot: SpeciesSnapshot, preview?: 
   const moisture = snapshot.threshold_defaults.moisture;
   // Ranges that become the temperature and air humidity problem thresholds.
   const bound = (value: number | null | undefined) => value === null || value === undefined ? "—" : l.number(value);
+  const temperature = (v?: number | null) => bound(v === undefined || v === null ? v : displayNumber(l, v, "°C"));
   const humidity = snapshot.threshold_defaults.humidity;
   // Only a provider species supplies them; a manual one only describes the plant.
   const provider = snapshot.source_status === "provider";
   const ranges = provider ? [
-    ...(typeof snapshot.min_temperature === "number" || typeof snapshot.max_temperature === "number" ? [l.t("snapshot.temperature_range", { min: bound(snapshot.min_temperature), max: bound(snapshot.max_temperature) })] : []),
+    ...(typeof snapshot.min_temperature === "number" || typeof snapshot.max_temperature === "number" ? [l.t("snapshot.temperature_range", { unit: l.temperatureUnit, min: temperature(snapshot.min_temperature), max: temperature(snapshot.max_temperature) })] : []),
     ...(humidity?.min !== undefined || humidity?.max !== undefined ? [l.t("snapshot.humidity_range", { min: bound(humidity?.min), max: bound(humidity?.max) })] : []),
   ] : [];
   const notApplied = plant === undefined ? [] : speciesRangesNotApplied(snapshot, plant);
   const care = Object.entries(snapshot.care_text);
-  const shortValue = (value: unknown): string => {
+  const shortValue = (key: string, value: unknown): string => {
+    if (typeof value === "number" && ["min_temperature", "max_temperature", "survival_min_temperature"].includes(key)) {
+      return `${temperature(value)} ${l.temperatureUnit}`;
+    }
     const text = value === null || value === undefined ? "—" : typeof value === "string" ? value : JSON.stringify(value);
     return charCount(text) > 80 ? `${sliceChars(text, 79)}…` : text;
   };
@@ -144,7 +149,7 @@ export function snapshotView(l: Localizer, snapshot: SpeciesSnapshot, preview?: 
     <details><summary>${l.t("snapshot.source_details")}</summary>
       <dl>${fields.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
       <h4>${l.t("snapshot.field_attribution")}</h4>${Object.entries(snapshot.field_sources).map(([k, v]) => html`<p>${k}: ${v}</p>`)}
-      ${preview ? html`<h4>${l.t("snapshot.proposed_changes")}</h4>${Object.entries(preview.diff).map(([k, v]) => html`<p>${k}: ${shortValue(v.before)} → ${shortValue(v.after)}</p>`)}` : nothing}
+      ${preview ? html`<h4>${l.t("snapshot.proposed_changes")}</h4>${Object.entries(preview.diff).map(([k, v]) => html`<p>${k}: ${shortValue(k, v.before)} → ${shortValue(k, v.after)}</p>`)}` : nothing}
     </details>
     ${preview ? html`<p class="small muted">${l.t("snapshot.preview_read_only")}</p>` : nothing}</article>`;
 }

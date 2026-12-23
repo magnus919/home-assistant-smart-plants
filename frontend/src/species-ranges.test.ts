@@ -21,6 +21,16 @@ describe("species ranges in the species preview", () => {
     expect(text).toContain("Air humidity 40–80 %");
   });
 
+  it("converts both the imported range and proposed temperature changes", () => {
+    const host = document.createElement("div");
+    const l = createLocalizer({ config: { unit_system: { temperature: "°F" } } });
+    const value = snapshot({ min_temperature: 10, max_temperature: 30 });
+    render(snapshotView(l, value, { preview_token: "mock", provider: "openplantbook", operation: "select",
+      snapshot: value, diff: { min_temperature: { before: 5, after: 10 } } }), host);
+    expect(host.textContent).toContain("Temperature 50–86 °F");
+    expect(host.textContent).toContain("41 °F → 50 °F");
+  });
+
   it("marks a missing edge and leaves the line out without ranges", () => {
     expect(ranges(snapshot({ threshold_defaults: { humidity: { max: 70 } } }))).toContain("Air humidity —–70 %");
     expect(ranges(snapshot())).toBeNull();

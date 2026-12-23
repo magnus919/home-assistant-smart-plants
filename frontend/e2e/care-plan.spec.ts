@@ -276,3 +276,19 @@ test("a forecast task says when the forecast ends early", async ({ page }, info)
   await expect(plan).toContainText("Forecast only until");
   await audit(page, info, "forecast-short");
 });
+
+test("winter care suggestions, edits and reset points use the configured unit", async ({ page }, info) => {
+  await openReading(page, info, "&fahrenheit");
+  await page.locator("smart-plants-panel .care-plan").getByRole("button", { name: "Add task", exact: true }).click();
+  await expect(dialog(page).locator(".suggestions")).toContainText("Grows above 41 °F");
+  await dialogButton(page, "Add winter protection").click();
+  const value = dialog(page).getByRole("textbox", { name: "Value °F", exact: true });
+  await expect(value).toHaveValue("41");
+  await value.fill("32");
+  await dialog(page).getByRole("button", { name: /More options/ }).click();
+  await dialog(page).getByRole("textbox", { name: "Due again after above °F", exact: true }).fill("50");
+  await dialogButton(page, "Add task").click();
+  await expect(dialog(page)).toHaveCount(0);
+  const created = (await harnessMessages(page)).find(m => m.type === "smart_plants/care_tasks/create");
+  expect(created).toMatchObject({ schedule: { value: 0, unit: "°C", reset_value: 10 } });
+});

@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The Smart Plants panel follows Home Assistant’s temperature unit for air and soil readings,
+  history, species ranges and threshold editors. Saving an unchanged value preserves it exactly.
+
 - A yearly care task with a long range of months, such as January to December, no longer skips a
   year: a Done or **Skip this time** near the end of one range doesn't count for the next one too.
 - Logging a watering that takes the place of one Smart Plants detected keeps the note you had

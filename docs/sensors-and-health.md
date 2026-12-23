@@ -22,7 +22,10 @@ names for some: *Temperature*, *Humidity*, *Light* and *Fertilizer level*.
 - A source must be a `sensor` entity with a number as its state.
 - Smart Plants checks the unit of every reading. It ignores a reading with a missing or other
   unit, a value outside the valid range, `unknown` and `unavailable`.
-- Temperatures are converted to °C. Home Assistant shows them in your unit system.
+- Smart Plants stores temperatures in °C. The panel shows readings, history and species ranges
+  in your Home Assistant temperature unit. Use that same unit when editing air and soil thresholds
+  and winter values. For example, a cold trigger of 10 °C appears as 50 °F on a Fahrenheit system.
+  Saving without changing the field preserves the original value.
 - Smart Plants' own sensors can't be sources. A plant that already uses one keeps it, and the
   **Sensors** tab marks it *Smart Plants sensor, replace it*.
 - Every role is optional. Without a soil moisture sensor there are no watering alerts, and the

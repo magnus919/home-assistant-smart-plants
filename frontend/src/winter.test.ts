@@ -34,6 +34,12 @@ const winterSet = {
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); localStorage.clear(); });
 
 describe("winter values logic", () => {
+  it("preserves stored clear points when normal offsets have changed", () => {
+    const stored = { temperature: { ...winterSet.temperature, cold_clear_celsius: 3 } };
+    const p = plant({ winter_thresholds: stored });
+    expect(winterPayload(p, winterDraft(p), ENGLISH).thresholds).toEqual(stored);
+  });
+
   it("offers only the checks with a sensor, in a fixed order", () => {
     expect(winterEditorRoles(plant())).toEqual(["temperature", "moisture", "illuminance", "conductivity"]);
   });
@@ -59,7 +65,7 @@ describe("winter values logic", () => {
     const temperature = normalThresholds(plant(), "temperature");
     expect(validateWinterRole("temperature", { cold_threshold_celsius: "0", hot_threshold_celsius: "35" }, temperature, ENGLISH).error).toBeNull();
     // Too close: the derived clear values would cross.
-    expect(validateWinterRole("temperature", { cold_threshold_celsius: "33", hot_threshold_celsius: "35" }, temperature, ENGLISH).error).toBe(ENGLISH.t("winter.error_temperature"));
+    expect(validateWinterRole("temperature", { cold_threshold_celsius: "33", hot_threshold_celsius: "35" }, temperature, ENGLISH).error).toBe("Keep Too cold below well under Too warm above, between −40 and 80 °C.");
     expect(validateWinterRole("temperature", { cold_threshold_celsius: "", hot_threshold_celsius: "35" }, temperature, ENGLISH).values).toBeNull();
     // An empty field asks for a value and names only that field; values that
     // don't fit together name every field of the check.
@@ -138,7 +144,7 @@ describe("winter values logic", () => {
     const hardy = { ...p, species: { ...species, snapshot: { ...species.snapshot, survival_min_temperature: -25 } } };
     expect(winterSuggestion(ENGLISH, hardy, "soil_temperature", { cold_threshold_celsius: "10", hot_threshold_celsius: "35" }, normal)).toBeNull();
     expect(winterSuggestion(ENGLISH, hardy, "temperature", { cold_threshold_celsius: "10", hot_threshold_celsius: "35" }, normalThresholds(hardy, "temperature"))?.apply).toEqual({ cold_threshold_celsius: "-25" });
-    expect(validateWinterRole("soil_temperature", { cold_threshold_celsius: "-25", hot_threshold_celsius: "35" }, normal, ENGLISH).error).toBe(ENGLISH.t("winter.error_soil_temperature"));
+    expect(validateWinterRole("soil_temperature", { cold_threshold_celsius: "-25", hot_threshold_celsius: "35" }, normal, ENGLISH).error).toBe("Keep Too cold below well under Too warm above, between −20 and 60 °C.");
     // Survival at or above the normal soil floor says nothing about the soil:
     // no suggestion and no warning, while the air keeps both.
     for (const survival of [10, 15]) {
@@ -332,7 +338,7 @@ describe("winter values on the plant page", () => {
     // An invalid value disables Save.
     cold.value = "34"; cold.dispatchEvent(new Event("input")); await settle(el);
     expect(button(shadow(el), "Save winter values").disabled).toBe(true);
-    expect(dialog.textContent).toContain(ENGLISH.t("winter.error_temperature"));
+    expect(dialog.textContent).toContain("Keep Too cold below well under Too warm above, between −40 and 80 °C.");
     cold.value = "0"; cold.dispatchEvent(new Event("input")); await settle(el);
     await click(el, "Save winter values");
     expect(h.calls.filter(c => c.type === "smart_plants/plants/set_winter_thresholds")).toEqual([
@@ -459,7 +465,7 @@ describe("winter values on the plant page", () => {
     const [cold, hot] = [...dialog.querySelectorAll<HTMLInputElement>("fieldset input")];
     cold!.value = ""; cold!.dispatchEvent(new Event("input")); await settle(el);
     expect(dialog.textContent).toContain("Enter a value.");
-    expect(dialog.textContent).not.toContain(ENGLISH.t("winter.error_temperature"));
+    expect(dialog.textContent).not.toContain("Keep Too cold below well under Too warm above, between −40 and 80 °C.");
     expect(cold!.getAttribute("aria-invalid")).toBe("true");
     expect(cold!.getAttribute("aria-describedby")).toContain("winter-temperature-error");
     expect(hot!.getAttribute("aria-invalid")).toBe("false");

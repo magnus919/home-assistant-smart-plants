@@ -1,3 +1,4 @@
+import { displayNumber } from "../temperature.js";
 import { LitElement, css, html, nothing, svg, unsafeCSS } from "lit";
 import type { CSSResult } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -128,7 +129,7 @@ export class SpHistoryChart extends LitElement {
     const value = (v: number) => formatValue(l, Math.round(v * 10) / 10, this.unit);
     const time = l.dateTime(new Date(point.t).toISOString());
     const spread = point.max - point.min >= 0.1;
-    return spread ? l.t("history.point_spread", { time, value: value(point.mean), min: l.number(Math.round(point.min * 10) / 10), max: value(point.max) })
+    return spread ? l.t("history.point_spread", { time, value: value(point.mean), min: l.number(displayNumber(l, Math.round(point.min * 10) / 10, this.unit)), max: value(point.max) })
       : l.t("history.point", { time, value: value(point.mean) });
   }
 
@@ -187,7 +188,7 @@ export class SpHistoryChart extends LitElement {
           @pointermove=${move} @pointerdown=${down} @pointerleave=${() => { if (!this._pinned) this._active = null; }}>
           ${bandTop !== null && bandBottom !== null && bandBottom > bandTop ? svg`<rect class="band" x=${PAD.left} y=${bandTop} width=${inner} height=${bandBottom - bandTop}></rect>` : nothing}
           ${scale.ticks.map(tick => svg`<line class="grid" x1=${PAD.left} x2=${width - PAD.right} y1=${y(tick)} y2=${y(tick)}></line>
-            <text x=${PAD.left - 6} y=${y(tick) + 4} text-anchor="end">${l.number(tick, compact ? { notation: "compact" } : {})}</text>`)}
+            <text x=${PAD.left - 6} y=${y(tick) + 4} text-anchor="end">${l.number(displayNumber(l, tick, this.unit), compact ? { notation: "compact" } : {})}</text>`)}
           ${[band?.min, band?.max].filter(visible).map(limit => svg`<line class="limit" x1=${PAD.left} x2=${width - PAD.right} y1=${y(limit)} y2=${y(limit)}></line>`)}
           ${visible(band?.target) ? svg`<line class="limit target" x1=${PAD.left} x2=${width - PAD.right} y1=${y(band!.target!)} y2=${y(band!.target!)}></line>` : nothing}
           ${ticks.map(tick => svg`<text x=${x(tick.t)} y=${HEIGHT - 6} text-anchor="middle">${tick.label}</text>`)}
