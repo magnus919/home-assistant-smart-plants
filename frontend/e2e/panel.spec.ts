@@ -645,8 +645,10 @@ test("a newly created plant can assign and save non-moisture sources from backen
   const editor = page.locator("smart-plants-panel section.picker div#temperature-sources-editor");
   await expect(editor).toBeVisible();
   await editor.getByRole("combobox", { name: "Add air temperature sensor", exact: true }).selectOption("sensor.living_temp");
+  // Home Assistant shows the toast; the harness only sees its event.
+  const toast = page.evaluate(() => new Promise<string>(resolve => document.addEventListener("hass-notification", e => resolve((e as CustomEvent<{ message: string }>).detail.message), { once: true })));
   await editor.getByRole("button", { name: "Save temperature sensors", exact: true }).click();
-  await expect(page.getByText("Temperature sensors saved.", { exact: true })).toBeVisible();
+  expect(await toast).toBe("Temperature sensors saved.");
   await expect(row("Temperature")).toContainText("1 sensor · Average");
   await expect(page.locator("smart-plants-panel section.sp-card", { hasText: "Assigned sensors" })).toContainText("Living room temperature");
   expect((await messages(page, "roles/set_sources"))[0]).toMatchObject({ plant_id: stored.id, expected_revision: 1, role: "temperature", sources: [{ entity_id: "sensor.living_temp", registry_id: id(104) }] });
@@ -732,7 +734,11 @@ test("invalid thresholds and staleness block writes; inherit restores attributed
   await expect(page.getByLabel("Needs water below", { exact: true })).toHaveAttribute("placeholder", "20");
   await page.getByLabel("Needs water below", { exact: true }).fill("50");
   await button(page, "Save targets").click();
-  await expect(page.getByRole("alert")).toContainText("Effective moisture thresholds");
+  // The error sits at the field, which gets focus and names it for screen readers.
+  const min = page.getByLabel("Needs water below", { exact: true });
+  await expect(min).toBeFocused(); await expect(min).toBeInViewport();
+  await expect(min).toHaveAttribute("aria-invalid", "true");
+  await expect(min).toHaveAccessibleDescription(/Must be lower than “Ideal”/);
   expect(await messages(page, "moisture/configure")).toHaveLength(0);
   await page.getByLabel("Needs water below", { exact: true }).fill("");
   await show(page, "Sensors");

@@ -12,6 +12,7 @@ import { speciesSearchNames } from "../model.js";
 import type { PhotoMeta, PlantRecord } from "../types.js";
 import { careLine, dueTasks, localDate } from "../care-plan.js";
 import { activeSnooze, snoozeChipText } from "../snooze.js";
+import { wateringRest } from "../watering-rest.js";
 
 export const DOCUMENTATION_URL = "https://github.com/mikekuss/home-assistant-smart-plants/blob/main/docs/getting-started.md";
 
@@ -293,6 +294,7 @@ export class SmartPlantsOverview extends LitElement {
     const reason = o ? cardReason(l, o, this.now) : "";
     const moisture = o?.roles.moisture;
     const others = o ? secondaryReadings(o) : [];
+    const rest = wateringRest(l, o, this.timeZone, this.now);
     const headingId = `plant-${plant.id}`;
     const now = this.now ?? Date.now();
     const snoozed = snoozeChipText(l, o ? o.snoozed_until : plant.snoozed_until, localDate(new Date(now).toISOString(), this.timeZone) ?? "", this.timeZone, now);
@@ -305,7 +307,7 @@ export class SmartPlantsOverview extends LitElement {
       ${o && o.status === "no_sensors" && !others.length
         ? html`<div class="empty-box"><span>${l.t("card.no_sensors")}</span><button type="button" class="text-button" @click=${() => this._emit("open-plant", { plantId: plant.id, section: "sensors" } satisfies OpenPlantDetail)} aria-label=${l.t("card.assign_label", { name: plant.name })}>${l.t("card.assign")}</button></div>`
         : moisture || others.length ? html`<div class="readings">
-          ${moisture ? html`<sp-moisture-bar .value=${moisture.value} .range=${moisture.range} .state=${moisture.state} .lastReported=${moisture.last_reported} .now=${this.now} .l=${l}></sp-moisture-bar>` : nothing}
+          ${moisture ? html`<sp-moisture-bar .value=${moisture.value} .range=${moisture.range} .state=${moisture.state} .lastReported=${moisture.last_reported} .checkedFrom=${rest} .now=${this.now} .l=${l}></sp-moisture-bar>` : nothing}
           ${others.length ? html`<div class="chips">${others.map(([role, r]) => html`<sp-reading-chip .role=${role} .value=${r.value} .unit=${r.unit} .state=${r.state} .range=${r.range} .l=${l}></sp-reading-chip>`)}</div>` : nothing}
         </div>` : nothing}
       <div class="foot"><span class="last"><ha-icon aria-hidden="true" icon="mdi:history"></ha-icon>${wateredText(l, o?.last_watered_at ?? null, this.now)}</span>

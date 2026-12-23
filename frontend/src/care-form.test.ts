@@ -3,6 +3,7 @@ import { render } from "lit";
 import { SmartPlantsPanel } from "./panel.js";
 import { ENGLISH } from "./localize.js";
 import { renderPhotoPicker } from "./views/care-photos.js";
+import { validResponse } from "./validation.js";
 import { capabilities, click, deferred, harness, sample, settle } from "./test-helpers.js";
 import type { CareEvent, CareTask, PlantRecord } from "./types.js";
 import type { PickedPhoto } from "./views/care-photos.js";
@@ -23,7 +24,7 @@ function waterings(count: number): CareEvent[] {
   });
 }
 
-function backend(initial: Partial<PlantRecord> = {}, hooks: { add?: () => Promise<void>; photos?: boolean } = {}) {
+function backend(initial: Partial<PlantRecord> = {}, hooks: { add?: () => Promise<void>; photos?: boolean; takeOver?: boolean } = {}) {
   const plant: PlantRecord = { ...structuredClone(sample), care_events: [], care_tasks: [], rest_period: null, ...initial };
   let next = 100;
   const sorted = () => [...plant.care_events ?? []].sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
@@ -40,8 +41,12 @@ function backend(initial: Partial<PlantRecord> = {}, hooks: { add?: () => Promis
       case "smart_plants/care/list": return { revision: plant.revision, events: sorted(), summary: summary() };
       case "smart_plants/care/add": {
         const add = () => {
-          const added = event(msg.kind as CareEvent["kind"], msg.occurred_at as string, msg.payload as CareEvent["payload"]);
-          plant.care_events = [added, ...plant.care_events ?? []]; plant.revision++;
+          // A logged watering replaces a detected one and keeps its note when
+          // it has none itself.
+          const detected = hooks.takeOver && msg.kind === "watering" ? plant.care_events?.find(item => item.provenance === "sensor") : undefined;
+          const payload = msg.payload as CareEvent["payload"];
+          const added = event(msg.kind as CareEvent["kind"], msg.occurred_at as string, detected ? { ...payload, note: payload.note ?? detected.payload.note ?? null } : payload);
+          plant.care_events = [added, ...(plant.care_events ?? []).filter(item => item !== detected)]; plant.revision++;
           return { plant: structuredClone(plant), event: added, summary: summary() };
         };
         return hooks.add ? hooks.add().then(add) : add();
@@ -314,25 +319,13 @@ describe("the care form overlay, when things go wrong", () => {
     expect(root(panel).activeElement).toBe(note);
   });
 
-  it("shows Saved. at the top of the page only for a moment", async () => {
-    const timers: Array<() => void> = [];
-    const setTimer = window.setTimeout.bind(window);
-    vi.spyOn(window, "setTimeout").mockImplementation(((handler: () => void, delay?: number) => {
-      if (delay === 4000) { timers.push(handler); return 0; }
-      return setTimer(handler, delay);
-    }) as typeof window.setTimeout);
-    const b = backend();
-    const panel = await mount(b);
+  it("confirms a saved entry with a toast, not with a bar that moves the page", async () => {
+    const panel = await mount(backend());
+    const toasts: string[] = []; panel.addEventListener("hass-notification", e => toasts.push((e as CustomEvent<{ message: string }>).detail.message));
     historyButton(panel, "Log care")!.click(); await settle(panel);
     root(panel).querySelector<HTMLButtonElement>("#care-form .care-actions .save")!.click(); await settle(panel); await settle(panel);
-    expect(root(panel).querySelector(".panel-content > p.notice[role=status]")?.textContent).toBe("Saved.");
-    // Opening the form again clears it at once.
-    historyButton(panel, "Log care")!.click(); await settle(panel);
-    expect(state(panel)._notice).toBe("");
-    closeButton(panel).click(); await settle(panel);
-    state(panel)._notice = "Saved."; await settle(panel);
-    timers.forEach(run => run()); await settle(panel);
-    expect(state(panel)._notice).toBe("");
+    expect(toasts).toEqual(["Saved"]);
+    expect(root(panel).querySelector(".panel-content > p.notice")).toBeNull();
   });
 
   it("sums up the waterings in a short line", async () => {
@@ -427,5 +420,53 @@ describe("the Add photo tile", () => {
     const full = draw({ picked: [picked(1), picked(2), picked(3), picked(4)], full: "This entry has the most photos it can take (4)." });
     expect(full.querySelector(".photo-add")).toBeNull();
     expect(full.querySelector(".photo-full")?.textContent).toContain("most photos");
+  });
+});
+
+describe("a logged watering that replaces a detected one", () => {
+  const detected = (): CareEvent => { const at = new Date(Date.now() - 3_600_000).toISOString(); return { schema_version: 2, id: eventId(1), kind: "watering", provenance: "sensor", task_id: null, occurred_at: at, local_date: at.slice(0, 10), created_at: at, updated_at: at, payload: { note: "Bottom watered" } }; };
+  it("saves once and shows and highlights the entry with the note it took over", async () => {
+    const b = backend({ care_events: [detected()] }, { takeOver: true });
+    const panel = await mount(b);
+    const toasts: string[] = []; panel.addEventListener("hass-notification", e => toasts.push((e as CustomEvent<{ message: string }>).detail.message));
+    await click(panel, "Log care"); await click(panel, "Log care"); await settle(panel);
+    expect(b.h.calls.filter(c => c.type === "smart_plants/care/add").map(c => c.payload)).toEqual([{ note: null }]);
+    expect(root(panel).querySelector("p.error")).toBeNull();
+    expect(root(panel).querySelector("#care-form")).toBeNull();
+    expect(toasts).toEqual(["Saved"]);
+    expect(rows(panel)).toHaveLength(1);
+    expect(rows(panel)[0]!.dataset.event).toBe(eventId(100));
+    expect(rows(panel)[0]!.textContent).toContain("Bottom watered");
+    expect(rows(panel)[0]!.textContent).not.toContain("from sensor");
+    expect(rows(panel)[0]!.classList.contains("flash")).toBe(true);
+  });
+});
+
+describe("the reply to a saved care entry", () => {
+  const at = "2026-09-20T10:00:00+02:00";
+  const saved = (kind: CareEvent["kind"], payload: CareEvent["payload"]): CareEvent => ({ schema_version: 2, id: eventId(7), kind, provenance: "manual", task_id: null, occurred_at: at, local_date: "2026-09-20", created_at: "2026-09-20T08:00:00Z", updated_at: "2026-09-20T08:00:00Z", payload });
+  const reply = (event: CareEvent) => ({ plant: { ...structuredClone(sample), revision: 2, care_events: [event] }, event,
+    summary: event.kind === "watering" ? { watering_count: 1, last_watered_at: at, last_watered_local_date: "2026-09-20" } : { watering_count: 0, last_watered_at: null, last_watered_local_date: null } });
+  const base = { plant_id: sample.id, expected_revision: 1, occurred_at: at };
+  const quick = (note: string | null) => ({ ...base, type: "smart_plants/care/add_watering", note });
+  const form = (kind: CareEvent["kind"], payload: CareEvent["payload"]) => ({ ...base, type: "smart_plants/care/add", kind, payload });
+  it("may hold a note for a watering sent without one", () => {
+    for (const note of [null, "Bottom watered"]) {
+      expect(validResponse(quick(null), reply(saved("watering", { note })))).toBe(true);
+      expect(validResponse(form("watering", { note: null }), reply(saved("watering", { note })))).toBe(true);
+    }
+  });
+  it("must hold the note that was sent", () => {
+    for (const note of [null, "Bottom watered"]) {
+      expect(validResponse(quick("Mine"), reply(saved("watering", { note })))).toBe(false);
+      expect(validResponse(form("watering", { note: "Mine" }), reply(saved("watering", { note })))).toBe(false);
+    }
+    expect(validResponse(quick("Mine"), reply(saved("watering", { note: "Mine" })))).toBe(true);
+  });
+  it("stays strict for an edit, for other kinds and for the time", () => {
+    const watering = saved("watering", { note: "Bottom watered" });
+    expect(validResponse({ ...form("watering", { note: null }), type: "smart_plants/care/edit", event_id: watering.id }, reply(watering))).toBe(false);
+    expect(validResponse(form("pruning", { part: null, note: null }), reply(saved("pruning", { part: null, note: "Other" })))).toBe(false);
+    expect(validResponse({ ...quick(null), occurred_at: "2026-09-20T11:00:00+02:00" }, reply(watering))).toBe(false);
   });
 });

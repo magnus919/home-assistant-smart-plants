@@ -801,6 +801,7 @@ describe("care photo edge cases", () => {
     let fail = true;
     FakeXhr.onSend = xhr => { if (fail) { fail = false; xhr.respond(413, "<html>too large</html>"); } else uploadReply(xhr); };
     const panel = await mount(h);
+    const toasts: string[] = []; panel.addEventListener("hass-notification", e => toasts.push((e as CustomEvent<{ message: string }>).detail.message));
     await click(panel, "Aloe"); await click(panel, "Care");
     await click(panel, "Edit note");
     const text = root(panel).querySelector<HTMLInputElement>("#care-form input[type=text]")!;
@@ -808,6 +809,7 @@ describe("care photo edge cases", () => {
     await pick(panel, [webp()]);
     await click(panel, "Save"); await flush(); await settle(panel);
     // Nothing changed: the note keeps its text, and the form its edit.
+    expect(toasts).toEqual([]);
     expect(h.calls.some(c => c.type === "smart_plants/care/edit")).toBe(false);
     expect(plant.care_events![0]!.payload).toEqual({ text: "Old text" });
     expect(root(panel).querySelector("#care-form .photo-alert")?.textContent).toContain("The photo is larger than your proxy allows");
@@ -815,6 +817,7 @@ describe("care photo edge cases", () => {
     expect(root(panel).querySelector<HTMLInputElement>("#care-form input[type=text]")!.value).toBe("");
     await click(panel, "Retry upload"); await flush(); await settle(panel); await flush(); await settle(panel);
     expect(h.calls.filter(c => c.type === "smart_plants/care/edit")).toHaveLength(1);
+    expect(toasts).toEqual(["Saved"]);
   });
 });
 

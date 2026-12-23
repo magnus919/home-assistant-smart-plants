@@ -361,13 +361,14 @@ describe("Sensors section", () => {
     const select = async (index: number, value: string) => {
       sensorsSection(el).querySelectorAll("ul.list li")[index]!.querySelector("ha-dropdown")!.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value } } })); await settle(el);
     };
+    const toasts: string[] = []; el.addEventListener("hass-notification", e => toasts.push((e as CustomEvent<{ message: string }>).detail.message));
     const top = (kind: "error" | "notice") => el.shadowRoot!.querySelector(`.panel-content > p.${kind}`)?.textContent ?? null;
     await select(1, "primary");
-    expect(top("notice")).toBe("Saved.");
+    expect(toasts).toEqual(["Saved"]); expect(top("notice")).toBeNull();
     await select(1, "remove");
     expect(top("error")).toBe("Lamp B is the main sensor. Use another sensor as main sensor first.");
-    // The earlier notice must not read as if the removal was saved.
-    expect(top("notice")).toBeNull();
+    // Nothing reads as if the removal was saved.
+    expect(toasts).toEqual(["Saved"]);
     expect(roleWrites(calls).map(c => c.type)).toEqual(["smart_plants/roles/set_primary"]);
     await select(0, "primary");
     await select(1, "remove");
@@ -409,6 +410,7 @@ describe("Sensors section", () => {
       return undefined;
     });
     const el = new SmartPlantsPanel(); el.hass = h.hass; document.body.append(el);
+    const toasts: string[] = []; el.addEventListener("hass-notification", e => toasts.push((e as CustomEvent<{ message: string }>).detail.message));
     await settle(el); await click(el, "Aloe"); await click(el, "Sensors");
     await openCombine(el, "Temperature");
     await setTemperatureStale(el, "3600");
@@ -431,7 +433,7 @@ describe("Sensors section", () => {
       ["smart_plants/roles/set_sources", 1], ["smart_plants/roles/set_sources", 2], ["smart_plants/roles/set_stale_after", 3],
     ]);
     expect(current.roles!.temperature).toMatchObject({ aggregation: "average", stale_after_seconds: 3600, sources: [{ entity_id: "sensor.living_temp" }] });
-    expect(sensorsSection(el).textContent).toContain("Temperature sensors saved.");
+    expect(toasts).toEqual(["Temperature sensors saved."]);
   });
 
   it("retains the draft after a mid-chain conflict without replaying completed commands", async () => {

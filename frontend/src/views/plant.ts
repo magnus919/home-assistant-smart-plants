@@ -81,8 +81,10 @@ export function readingsInOrder(overview: PlantOverview | undefined): [ReadingRo
 
 // Colour family of a reading: soil moisture follows the watering statuses,
 // other roles use the problem colour when outside their target.
-export function readingTone(role: ReadingRole, reading: RoleReading): "water" | "wet" | "bad" | "off" | "ok" {
-  if (reading.state === "stale" || reading.state === "unavailable") return "off";
+// `rest` says when the soil moisture check runs again after a watering; until
+// then the reading has no verdict and is shown neutrally.
+export function readingTone(role: ReadingRole, reading: RoleReading, rest: string | null = null): "water" | "wet" | "bad" | "off" | "ok" {
+  if ((rest && role === "moisture") || reading.state === "stale" || reading.state === "unavailable") return "off";
   if (reading.state === "low") return role === "moisture" ? "water" : "bad";
   if (reading.state === "high") return role === "moisture" ? "wet" : "bad";
   return "ok";
@@ -104,9 +106,9 @@ function readingValue(l: Localizer, reading: RoleReading): string {
 
 // The status sentence under the chip: every current issue, or a plain
 // statement when there is nothing to report.
-export function headerReason(l: Localizer, overview: PlantOverview, now?: number): string {
+export function headerReason(l: Localizer, overview: PlantOverview, now?: number, rest: string | null = null): string {
   if (overview.status === "paused") return l.t("detail.reason_paused");
-  if (overview.status === "healthy" || !overview.problems.length) return l.t("detail.reason_healthy");
+  if (overview.status === "healthy" || !overview.problems.length) return rest ? l.t("watering_rest.reason", { when: rest }) : l.t("detail.reason_healthy");
   return overview.problems.map(problem => problemReason(l, overview, problem, now)).join(" · ");
 }
 
@@ -128,14 +130,14 @@ export function renderKeyReadings(l: Localizer, overview: PlantOverview | undefi
 }
 
 // One row of the Readings list: role, the sensors behind it, its state, value and target.
-export function renderReadingRow(l: Localizer, role: ReadingRole, reading: RoleReading, states: Record<string, HAState>, now?: number) {
-  const tone = readingTone(role, reading);
+export function renderReadingRow(l: Localizer, role: ReadingRole, reading: RoleReading, states: Record<string, HAState>, now?: number, rest: string | null = null) {
+  const tone = readingTone(role, reading, rest);
   const names = reading.sources.map(id => friendlyName(l, states, id)).join(", ");
   const range = formatRange(l, role, reading.range, reading.unit);
   const winter = winterRangeText(l, role, reading);
   return html`<li class="li"><span class="ic tone-${tone}" aria-hidden="true"><ha-icon .icon=${ROLE_META[role].icon}></ha-icon></span>
     <span class="li-main"><span class="li-title">${readingLabel(l, role)}</span>
-      <span class="li-sub">${names ? html`${names} · ` : nothing}<span class="state tone-${tone}">${readingStateText(l, reading, now)}</span></span></span>
+      <span class="li-sub">${names ? html`${names} · ` : nothing}<span class="state tone-${tone}">${rest && role === "moisture" ? l.t("watering_rest.checked_from", { when: rest }) : readingStateText(l, reading, now)}</span></span></span>
     <span class="li-end"><span class="li-value">${readingValue(l, reading)}</span>${winter ? html`<span class="li-sub">${renderWinterRange(winter)}</span>` : range ? html`<span class="li-sub">${range}</span>` : nothing}</span></li>`;
 }
 
@@ -472,6 +474,10 @@ export const plantStyles = css`
   .setrow-editor .actions, .card-b .actions { margin-top: 4px; }
   .thr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .thr label { margin: 0; }
+  .thr .error-text, .threshold-editor .error-text { color: color-mix(in srgb, var(--sp-error) 75%, var(--sp-text)); }
+  /* Clear of the focus ring, which reaches 6 px out of the field. */
+  .thr .error-text { display: block; margin-top: 7px; }
+  .thr input[aria-invalid="true"], .threshold-editor input[aria-invalid="true"] { border-color: var(--sp-error); }
   .field-suffix { display: flex; align-items: center; gap: 6px; }
   .field-suffix input { flex: 1; min-width: 0; }
 

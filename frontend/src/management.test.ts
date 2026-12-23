@@ -43,6 +43,10 @@ async function openMoisture(el: SmartPlantsPanel, mode: "pick" | "combine"): Pro
 const entity: HAEntity = { id: "uuid-1", entity_id: "sensor.soil", device_id: "source-device", unique_id: "soil", platform: "test" };
 const sourceState: HAState = { entity_id: "sensor.soil", state: "28", attributes: { device_class: "moisture", unit_of_measurement: "%", friendly_name: "Soil probe" }, last_updated: "2026-09-10T00:00:00Z" };
 
+function toastsOf(el: SmartPlantsPanel): string[] {
+  const toasts: string[] = []; el.addEventListener("hass-notification", e => toasts.push((e as CustomEvent<{ message: string }>).detail.message));
+  return toasts;
+}
 beforeEach(() => {
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) { this.open = true; });
   vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function (this: HTMLDialogElement) { this.open = false; });
@@ -249,11 +253,12 @@ describe("detail saves and conflict review", () => {
       return undefined;
     });
     const el = await detail(h.hass, "Sensors");
+    const toasts = toastsOf(el);
     await openMoisture(el, "combine"); await fill(el, "Not updating after (s)", "3600");
     await click(el, "Settings"); await fill(el, "Ideal", "40"); await click(el, "Save targets");
     expect(h.calls.filter(c => c.type === "smart_plants/moisture/configure")).toHaveLength(1);
     expect(plant.roles.moisture.sources).toEqual([missing]); expect(plant.revision).toBe(2);
-    expect(el.shadowRoot?.textContent).toContain("Saved."); expect(el.shadowRoot?.querySelector('[role="alert"]')).toBeNull();
+    expect(toasts).toEqual(["Saved"]); expect(el.shadowRoot?.querySelector('[role="alert"]')).toBeNull();
     await click(el, "Refresh");
     expect(field(el.shadowRoot!, "Ideal").value).toBe("40");
     await click(el, "Sensors"); await openMoisture(el, "combine");
@@ -432,7 +437,7 @@ describe("detail saves and conflict review", () => {
   });
   it("validates atomic threshold edits and explicit null inheritance", async () => {
     const h = harness(); const el = await detail(h.hass);
-    await fill(el, "Needs water below", "40"); await click(el, "Save targets"); expect(el.shadowRoot?.textContent).toContain("Effective moisture thresholds"); expect(h.calls.some(c => c.type === "smart_plants/moisture/configure")).toBe(false);
+    await fill(el, "Needs water below", "40"); await click(el, "Save targets"); expect(el.shadowRoot?.querySelector(".thr .error-text")?.textContent).toBe("Must be lower than “Ideal” (35%)."); expect(h.calls.some(c => c.type === "smart_plants/moisture/configure")).toBe(false);
     await click(el, "Reset to defaults"); expect(field(el.shadowRoot!, "Needs water below").value).toBe(""); await click(el, "Save targets"); expect(h.calls.find(c => c.type === "smart_plants/moisture/configure")).toMatchObject({ moisture: { threshold_overrides: { min: null, target: null, max: null } } });
   });
 });
@@ -548,7 +553,7 @@ describe("photo uploads while the plant changes", () => {
   beforeEach(() => { vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 100, height: 100, close: vi.fn() }))); });
   it("retries once with the plant's new revision after a conflict", async () => {
     let plant: PlantRecord = structuredClone(sample);
-    const h = harness([sample], msg => msg.type === "smart_plants/plants/list" ? { plants: [plant] } : undefined); const el = await detail(h.hass);
+    const h = harness([sample], msg => msg.type === "smart_plants/plants/list" ? { plants: [plant] } : undefined); const el = await detail(h.hass); const toasts = toastsOf(el);
     const posts = server([
       // A detected watering was saved while the photo was on its way.
       () => { plant = { ...plant, revision: 2 }; return conflict(); },
@@ -556,7 +561,7 @@ describe("photo uploads while the plant changes", () => {
     ]);
     choosePhoto(el); await settle(el); await settle(el);
     expect(posts).toEqual([1, 2]);
-    expect(el.shadowRoot?.textContent).not.toContain("changed somewhere else"); expect(el.shadowRoot?.textContent).toContain("Saved");
+    expect(el.shadowRoot?.textContent).not.toContain("changed somewhere else"); expect(toasts).toEqual(["Saved"]);
   });
   it("reports a second conflict", async () => {
     let plant: PlantRecord = structuredClone(sample);
@@ -587,13 +592,13 @@ describe("photo uploads while the plant changes", () => {
   it("uploads a photo prepared while the plant changed to the plant's new revision", async () => {
     const decoded = deferred<{ width: number; height: number; close: () => void }>(); vi.stubGlobal("createImageBitmap", vi.fn(() => decoded.promise));
     let plant: PlantRecord = structuredClone(sample);
-    const h = harness([sample], msg => msg.type === "smart_plants/plants/list" ? { plants: [plant] } : undefined); const el = await detail(h.hass);
+    const h = harness([sample], msg => msg.type === "smart_plants/plants/list" ? { plants: [plant] } : undefined); const el = await detail(h.hass); const toasts = toastsOf(el);
     const posts = server([revision => { plant = { ...plant, revision: revision + 1, image: photoImage }; return Response.json({ plant }); }]);
     choosePhoto(el); await settle(el);
     // A detected watering arrives while the photo is being prepared.
     plant = { ...plant, revision: 2 }; await (el as unknown as { _refresh(showLoading: boolean): Promise<void> })._refresh(false);
     decoded.resolve({ width: 100, height: 100, close: vi.fn() }); await settle(el); await settle(el);
-    expect(posts).toEqual([2]); expect(el.shadowRoot?.textContent).toContain("Saved");
+    expect(posts).toEqual([2]); expect(toasts).toEqual(["Saved"]);
   });
   it("uploads a photo prepared while another admin renamed the plant and keeps the conflict for review", async () => {
     const decoded = deferred<{ width: number; height: number; close: () => void }>(); vi.stubGlobal("createImageBitmap", vi.fn(() => decoded.promise));

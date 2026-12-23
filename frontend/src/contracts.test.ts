@@ -73,9 +73,9 @@ describe("moisture runtime and identity boundaries", () => {
     expect(validateMoisture({ ...emptyMoisture(), stale_after_seconds: seconds }, builtin)).toContain("Not updating after");
   });
   it("validates effective inherited/provider values including missing provider targets", () => {
-    expect(validateMoisture(emptyMoisture(), { min: 40, target: 35, max: 60 })).toContain("Effective");
+    expect(validateMoisture(emptyMoisture(), { min: 40, target: 35, max: 60 })).toContain("don't fit together");
     expect(validateMoisture({ ...emptyMoisture(), threshold_overrides: { min: null, target: 50, max: null } }, { min: 40, target: 35, max: 60 })).toBeNull();
-    expect(validateMoisture({ ...emptyMoisture(), threshold_overrides: { min: 20, target: 21, max: 23 } }, builtin)).toContain("span");
+    expect(validateMoisture({ ...emptyMoisture(), threshold_overrides: { min: 20, target: 21, max: 23 } }, builtin)).toContain("don't fit together");
   });
   it("never recovers a removed UUID using a reused entity ID; canonicalizes genuine renames", () => {
     const entity: HAEntity = { id: "replacement", entity_id: "sensor.old", device_id: null, unique_id: "source", platform: "test" };

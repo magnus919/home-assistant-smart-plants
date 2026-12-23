@@ -254,7 +254,11 @@ export function validResponse(msg: Record<string, unknown>, v: unknown): boolean
     const returned = v.event as Record<string, unknown>;
     if (!events.some(event => event.id === returned.id && JSON.stringify(event) === JSON.stringify(returned))) return false;
     const expectedKind = command === "smart_plants/care/add_watering" ? "watering" : msg.kind;
-    const expectedPayload = command === "smart_plants/care/add_watering" ? { note: msg.note } : msg.payload;
+    const sentPayload = command === "smart_plants/care/add_watering" ? { note: msg.note } : msg.payload;
+    // A logged watering replaces a detected one; sent without a note, it can
+    // come back with the note the user had added to the detected one.
+    const mayTakeNote = command !== "smart_plants/care/edit" && expectedKind === "watering" && object(sentPayload) && sentPayload.note === null;
+    const expectedPayload = mayTakeNote && object(returned.payload) ? { ...sentPayload, note: returned.payload.note } : sentPayload;
     if (returned.kind !== expectedKind || returned.occurred_at !== msg.occurred_at ||
         JSON.stringify(returned.payload) !== JSON.stringify(expectedPayload) ||
         (command === "smart_plants/care/edit" && returned.id !== msg.event_id) ||

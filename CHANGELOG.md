@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- In the 24 hours after a watering, when *Needs water* and *Too wet* stay off, the panel and the
+  dashboard card no longer say that soil moisture outside its target is in range. They show the
+  reading in a neutral color and say when it is checked again.
+- Retiring or deleting a plant no longer shows for a moment that the plant wasn't found.
+- Invalid soil moisture targets show the error at the field to correct, in plain words, and the
+  field gets focus. The other thresholds also mark the field to correct and move focus to it.
+- **Saved** appears as a short message at the bottom, as after **Watered**, instead of a bar at
+  the top that was out of view or moved the page.
+
 ## [0.21.0] - 2026-12-22
 
 ### Added

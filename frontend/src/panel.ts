@@ -7,7 +7,7 @@ import type { UpdatePlantInput } from "./api.js";
 import { aggregationLabel, areaEditor, moistureEditor, placementEditor, placementLabel, roleSourcesEditor, selectField, snapshotView, textField, wateringDetectionEditor } from "./editors.js";
 import { createLocalizer, isMessageKey } from "./localize.js";
 import type { Localizer, MessageKey } from "./localize.js";
-import { CO2_STRESS_BUILTIN_DEFAULTS, CO2_STRESS_KEYS, CONDUCTIVITY_STRESS_BUILTIN_DEFAULTS, CONDUCTIVITY_STRESS_KEYS, HUMIDITY_STRESS_BUILTIN_DEFAULTS, HUMIDITY_STRESS_KEYS, LOW_BATTERY_STRESS_BUILTIN_DEFAULTS, LOW_BATTERY_STRESS_KEYS, LOW_LIGHT_STRESS_BUILTIN_DEFAULTS, LOW_LIGHT_STRESS_KEYS, SOIL_TEMPERATURE_STRESS_BUILTIN_DEFAULTS, SOIL_TEMPERATURE_STRESS_KEYS, TEMPERATURE_STRESS_BUILTIN_DEFAULTS, TEMPERATURE_STRESS_KEYS, builtin, canonicalMoisture, co2StressInput, conductivityStressInput, confidenceGloss, confidenceLabel, contributorLabel, effectiveThresholds, humidityStressInput, keys, lowBatteryInput, lowLightInput, manualSpecies, missingMainSensor, moistureInput, moistureRole, plantDevice, problemBinaries, resolveSource, roleSourceConfig, roleSourceInput, roleSourceSpec, ROLE_SOURCE_SPECS, canonicalRoleSources, validateRoleSources, soilTemperatureStressInput, speciesCommonName, tags, temperatureStressInput, validateCo2StressOverrides, validateConductivityStressOverrides, validateHumidityStressOverrides, validateLowBatteryOverrides, validateLowLightOverrides, validateMoisture, validateSoilTemperatureStressOverrides, validateTaxonomy, validateTemperatureStressOverrides } from "./model.js";
+import { CO2_STRESS_BUILTIN_DEFAULTS, CO2_STRESS_KEYS, CONDUCTIVITY_STRESS_BUILTIN_DEFAULTS, CONDUCTIVITY_STRESS_KEYS, HUMIDITY_STRESS_BUILTIN_DEFAULTS, HUMIDITY_STRESS_KEYS, LOW_BATTERY_STRESS_BUILTIN_DEFAULTS, LOW_BATTERY_STRESS_KEYS, LOW_LIGHT_STRESS_BUILTIN_DEFAULTS, LOW_LIGHT_STRESS_KEYS, SOIL_TEMPERATURE_STRESS_BUILTIN_DEFAULTS, SOIL_TEMPERATURE_STRESS_KEYS, TEMPERATURE_STRESS_BUILTIN_DEFAULTS, TEMPERATURE_STRESS_KEYS, builtin, canonicalMoisture, co2StressInput, conductivityStressInput, confidenceGloss, confidenceLabel, contributorLabel, effectiveThresholds, humidityStressInput, keys, lowBatteryInput, lowLightInput, manualSpecies, missingMainSensor, moistureInput, moistureRole, plantDevice, problemBinaries, resolveSource, roleSourceConfig, roleSourceInput, roleSourceSpec, ROLE_SOURCE_SPECS, canonicalRoleSources, validateRoleSources, soilTemperatureStressInput, speciesCommonName, tags, temperatureStressInput, validateCo2StressOverrides, validateConductivityStressOverrides, validateHumidityStressOverrides, validateLowBatteryOverrides, validateLowLightOverrides, validateMoisture, validateSoilTemperatureStressOverrides, validateTaxonomy, validateTemperatureStressOverrides, THRESHOLD_RULES, invalidThresholdKeys, moistureTargetErrors } from "./model.js";
 import type { ProblemBinaryRole, SourceRole } from "./model.js";
 import "./components/index.js";
 import { fadeIn, reducedMotion } from "./components/motion.js";
@@ -156,6 +156,7 @@ import { bundleOutdated, loadedBundleVersion } from "./bundle-version.js";
 import { validState } from "./validation.js";
 import { SNOOZE_PRESETS, activeSnooze, addDays, snoozeChipText, snoozeDateRange, snoozeDateText, snoozeEndDate, snoozeUntil, validSnoozeDate } from "./snooze.js";
 import type { SnoozeChoice } from "./snooze.js";
+import { wateringRest } from "./watering-rest.js";
 import { styles } from "./styles.js";
 import { WINTER_SPECS, changeParts, fieldHint, localWinterReason, nextText, normalThresholds, showWinterHint, survivalWarning, winterChip, winterDraft, winterEditorRoles, winterLines, winterPayload, rebaseWinterDraft, sameWinterThresholds, winterReasonText, winterSuggestion, winterThresholds, winterWhen } from "./winter.js";
 import type { WinterDraft, WinterLine, WinterRole, WinterThresholds } from "./winter.js";
@@ -197,8 +198,6 @@ const SPROUT_MS = 2500;
 const CARE_PAGE = 10;
 // How long an entry just saved stays highlighted in the care history.
 const CARE_FLASH_MS = 2000;
-// How long "Saved." stays at the top of the page.
-const SAVED_NOTICE_MS = 4000;
 // Photos that could not be uploaded to a saved entry, offered again.
 interface PhotoRetry { plantId: string; eventId: string; kind: string; photos: PickedPhoto[]; total: number; message: string }
 interface PhotoReview { mode: "new" | "edit"; keys: number[]; trigger: HTMLElement | null; error: string; announcement: string }
@@ -337,9 +336,11 @@ export class SmartPlantsPanel extends LitElement {
   // Live plant records the panel could not read; never shown as deleted.
   @state() private _rejected: string[] = [];
   // The plant this panel is deleting or retiring right now. The registry
-  // events from removing its device refresh the panel before the call
-  // returns; that refresh must not report the plant as deleted elsewhere.
+  // events from removing its device ask for a refresh before the call returns;
+  // while its page is open that refresh waits, so the page stays as it is
+  // instead of reporting the plant as gone.
   private _removing: string | null = null;
+  private _refreshWaits = false;
   // Choice in the Snooze alerts and Snooze all plants dialogs.
   @state() private _snoozeDraft: { choice: SnoozeChoice; date: string; error: string } | null = null;
   // Winter values editor draft, and whether the header's winter box is open.
@@ -382,7 +383,9 @@ export class SmartPlantsPanel extends LitElement {
   @state() private _thresholdEdits: Record<string, string> | null = null;
   @state() private _thresholdBaseline: Record<string, string> | null = null;
   @state() private _thresholdError = "";
-  @state() private _thresholdSaved: Record<string, string> = {};
+  // The soil moisture targets were refused on Save; their errors follow the
+  // edits until the values fit.
+  @state() private _targetsChecked = false;
   @state() private _pendingThresholdSwitch: { spec: ThresholdEditorSpec; plant: PlantRecord } | null = null;
   @state() private _sourceRole: string | null = null;
   @state() private _sourceEdits: RoleSourceInput | null = null;
@@ -390,7 +393,6 @@ export class SmartPlantsPanel extends LitElement {
   @state() private _sourceError = "";
   // Fail-closed refusal to open a role's editor, keyed to the plant snapshot it was raised against.
   @state() private _sourceUnavailable: { role: string; plantId: string; revision: number; mode: SourceMode } | null = null;
-  @state() private _sourceSaved: Record<string, string> = {};
   @state() private _pendingSourceSwitch: { role: string; plant: PlantRecord; mode: SourceMode } | null = null;
   // Which part of the open role editor is shown: the sensor list or how several sensors combine.
   @state() private _sourceMode: SourceMode = "combine";
@@ -411,7 +413,6 @@ export class SmartPlantsPanel extends LitElement {
   @state() private _careFlash: string | null = null;
   private _careFlashTimer: number | undefined;
   private _planFlashTimer: number | undefined;
-  private _savedTimer: number | undefined;
   // The form's values when it opened, to tell whether closing loses anything.
   private _careInitial = "";
   // Where focus goes back to when the overlay closes: the element that
@@ -521,7 +522,7 @@ export class SmartPlantsPanel extends LitElement {
   private readonly _registryChanged = () => { void this._refresh(); };
   // A restored connection tries failed thumbnails again right away.
   private readonly _ready = () => { this._thumbnailRetries.clear(); void this._refresh(); };
-  private readonly _disconnected = () => { this._context++; this._formBusy = false; this._blocked = true; this._request++; this._providerRequest++; this._preview = null; this._clearImage(); this._error = this._l.t("error.disconnected"); };
+  private readonly _disconnected = () => { this._context++; this._formBusy = false; this._removing = null; this._blocked = true; this._request++; this._providerRequest++; this._preview = null; this._clearImage(); this._error = this._l.t("error.disconnected"); };
 
   protected willUpdate(changed: PropertyValues): void {
     // An entry whose last photo went (here or elsewhere) has nothing to show.
@@ -592,7 +593,7 @@ export class SmartPlantsPanel extends LitElement {
     this._hoverQuery?.addEventListener?.("change", this._hoverChanged);
   }
   disconnectedCallback(): void {
-    this._context++; this._formBusy = false; this._request++; this._providerRequest++; this._clearImage(); this._clearThumbnails(true); this._unbind(); clearInterval(this._timer); document.removeEventListener("visibilitychange", this._visible); this._clearCareTimer(); this._resetCarePhotos(); window.clearTimeout(this._careFlashTimer); window.clearTimeout(this._planFlashTimer); window.clearTimeout(this._savedTimer); window.removeEventListener("beforeunload", this._beforeUnload); this._unloadGuard = false; this._hoverQuery?.removeEventListener?.("change", this._hoverChanged); super.disconnectedCallback();
+    this._context++; this._formBusy = false; this._request++; this._providerRequest++; this._clearImage(); this._clearThumbnails(true); this._unbind(); clearInterval(this._timer); document.removeEventListener("visibilitychange", this._visible); this._clearCareTimer(); this._resetCarePhotos(); window.clearTimeout(this._careFlashTimer); window.clearTimeout(this._planFlashTimer); window.removeEventListener("beforeunload", this._beforeUnload); this._unloadGuard = false; this._hoverQuery?.removeEventListener?.("change", this._hoverChanged); super.disconnectedCallback();
   }
   private readonly _visible = () => { if (!document.hidden) this._refreshQuietly(); };
   private _refreshQuietly(): void {
@@ -799,8 +800,10 @@ export class SmartPlantsPanel extends LitElement {
   private async _refresh(showLoading = true, registries = true): Promise<void> {
     if (!this.isConnected) return;
     if (!this.hass || this.hass.user?.is_admin === false) return;
-    const request = ++this._request; const hass = this.hass;
     if (registries) this._registriesDue = true;
+    if (this._removing && this._base?.id === this._removing) { this._refreshWaits = true; return; }
+    this._refreshWaits = false;
+    const request = ++this._request; const hass = this.hass;
     const readRegistries = this._registriesDue;
     // This read already covers any care change seen so far.
     this._clearCareTimer();
@@ -823,7 +826,7 @@ export class SmartPlantsPanel extends LitElement {
           else this._setConflict(this._base, latest);
         }
         // A record the panel cannot read is not a deletion; the notice says which.
-        if (!latest && this._base.id !== this._removing) { const unreadable = rejected.includes(this._base.id); this._context++; this._formBusy = false; this._closeDialog(); this._base = null; this._conflict = null; this._edits = null; this._notice = this._l.t(unreadable ? "notice.unreadable_open" : "notice.deleted_elsewhere"); void this.updateComplete.then(() => this.shadowRoot?.querySelector<HTMLElement>("h1")?.focus()); }
+        if (!latest) { const unreadable = rejected.includes(this._base.id); this._context++; this._formBusy = false; this._closeDialog(); this._base = null; this._conflict = null; this._edits = null; this._notice = this._l.t(unreadable ? "notice.unreadable_open" : "notice.deleted_elsewhere"); void this.updateComplete.then(() => this.shadowRoot?.querySelector<HTMLElement>("h1")?.focus()); }
       }
       this._syncImage();
       // Status and readings come from the backend in one call; the panel never
@@ -933,8 +936,8 @@ export class SmartPlantsPanel extends LitElement {
   private _beginEdit(plant: PlantRecord): void {
     const m = moistureRole(plant); this._base = structuredClone(plant); this._baseArea = plantDevice(plant, this._devices)?.area_id ?? "";
     this._edits = { name: plant.name, acquired: plant.acquired_at ?? "", placement: structuredClone(plant.placement), wateringDetection: plant.watering_detection ?? null, category: plant.category ?? "", tagText: plant.tags.join(", "), area: this._baseArea, common: plant.species?.snapshot.common_name ?? "", latin: plant.species?.snapshot.latin_name ?? "", moisture: m ? moistureInput(m) : null };
-    this._conflict = null; this._areaReview = false; this._preview = null; this._results = []; this._provider = "manual"; this._thresholdRole = null; this._thresholdEdits = null; this._thresholdBaseline = null; this._thresholdError = ""; this._thresholdSaved = {}; this._pendingThresholdSwitch = null;
-    this._sourceRole = null; this._sourceEdits = null; this._sourceBaseline = null; this._sourceError = ""; this._sourceSaved = {}; this._pendingSourceSwitch = null; this._allSourceSensors = false; this._sourceUnavailable = null; this._moistureSourceError = "";
+    this._conflict = null; this._areaReview = false; this._targetsChecked = false; this._preview = null; this._results = []; this._provider = "manual"; this._thresholdRole = null; this._thresholdEdits = null; this._thresholdBaseline = null; this._thresholdError = ""; this._pendingThresholdSwitch = null;
+    this._sourceRole = null; this._sourceEdits = null; this._sourceBaseline = null; this._sourceError = ""; this._pendingSourceSwitch = null; this._allSourceSensors = false; this._sourceUnavailable = null; this._moistureSourceError = "";
   }
   // `force` for a change the panel makes by itself (the address changed, the
   // plant was deleted or retired): it never asks, so the view follows the
@@ -1744,9 +1747,8 @@ export class SmartPlantsPanel extends LitElement {
       const result = await this._withRevision(plantId, revision => api.deleteCarePhoto(hass, plantId, detail.eventId, detail.photoId, revision));
       remaining = photoCount(result.event);
       return result.plant;
-    }, false, undefined, "care");
+    }, false, undefined, "care", () => this._l.t("care_photos.removed"));
     if (remaining === 0 && this._viewer?.eventId === detail.eventId && !this._viewer.timeline) this._closeViewer();
-    if (!this._error) this._toast(this._l.t("care_photos.removed"));
   }
   // Runs one change against the plant's revision; a change saved elsewhere in
   // the meantime is answered with revision_conflict, and the change is tried
@@ -1970,7 +1972,7 @@ export class SmartPlantsPanel extends LitElement {
         if (e instanceof DOMException && e.name === "AbortError") { complete = false; return undefined; }
         throw e;
       }
-    }, false, undefined, edited || picked.length ? "care" : false);
+    }, false, undefined, edited || picked.length ? "care" : false, () => complete ? this._l.t("notice.saved") : null);
     if (this._error || !complete || gen !== this._formGen) return;
     this._careEditingId = null; this._careTaskId = null; this._careKind = "watering"; this._careFields = {}; this._careNote = ""; this._careRemoved = new Set(); this._clearPicked();
     // Photos that failed keep the overlay open with Retry and Skip, and a
@@ -2096,7 +2098,6 @@ export class SmartPlantsPanel extends LitElement {
     if (!open) {
       this._careReturn = trigger; this._careReturnKey = trigger?.dataset.careOpen ?? ""; this._careReturnSection = this._detailSection;
       this._careAsk = null; this._careSavedId = null; this._careAnnounce = "";
-      if (this._notice === this._l.t("notice.saved")) { this._notice = ""; window.clearTimeout(this._savedTimer); }
     }
     this._careFormOpen = true;
     if (!open) this._careInitial = this._careSnapshot();
@@ -2352,7 +2353,31 @@ export class SmartPlantsPanel extends LitElement {
           <button type="button" class="btn filled danger go" @click=${() => ask.answer(true)}>${ask.confirm}</button></div></div>` : nothing}
     </sp-care-sheet>`;
   }
-  private _edit(part: Partial<Edits>): void { if (this._edits) this._edits = { ...this._edits, ...part }; }
+  // Settings, Soil moisture targets: an invalid value is shown at its field,
+  // which gets focus. The save also sends unsaved sensor settings from the
+  // Sensors tab; when those don't fit, the error is shown at the button.
+  private async _saveTargets(plant: PlantRecord): Promise<void> {
+    const moisture = this._edits?.moisture;
+    if (!moisture) return;
+    this._targetsChecked = validateMoisture(moisture, this._defaults(plant), this._l) !== null;
+    if (this._targetsChecked) { this._focusInvalid(".thr"); return; }
+    await this._save("moisture");
+  }
+  private _focusInvalid(scope: string): void {
+    const context = this._context;
+    void this.updateComplete.then(() => {
+      if (context !== this._context) return;
+      const input = this.shadowRoot?.querySelector<HTMLElement>(`${scope} input[aria-invalid="true"]`);
+      input?.focus({ preventScroll: true }); input?.scrollIntoView?.({ block: "center" });
+    });
+  }
+  private _edit(part: Partial<Edits>): void {
+    if (!this._edits) return;
+    this._edits = { ...this._edits, ...part };
+    if (!part.moisture) return;
+    this._moistureSourceError = "";
+    if (this._targetsChecked && this._base && validateMoisture(part.moisture, this._defaults(this._base), this._l) === null) this._targetsChecked = false;
+  }
   private async _save(kind: SaveKind): Promise<void> {
     const base = this._base; const edit = this._edits;
     if (!this.hass || !base || !edit || this._formBusy || this._blocked || this._conflict) return;
@@ -2387,13 +2412,9 @@ export class SmartPlantsPanel extends LitElement {
   // its result is taken over.
   // `photo` "care" marks a change of care photos, which touches only the
   // care history; see _carePhotosSaved.
-  // "Saved." at the top of the page, for a few seconds.
-  private _showSaved(): void {
-    const text = this._l.t("notice.saved"); this._notice = text;
-    window.clearTimeout(this._savedTimer);
-    this._savedTimer = window.setTimeout(() => { if (this._notice === text) this._notice = ""; }, SAVED_NOTICE_MS);
-  }
-  private async _mutate(operation: () => Promise<PlantRecord | void>, deleted = false, saved?: SaveKind, photo: boolean | "care" = false): Promise<void> {
+  // `done` gives the short message shown once the change is written; null when
+  // the change is only partly written and the open form says so.
+  private async _mutate(operation: () => Promise<PlantRecord | void>, deleted = false, saved?: SaveKind, photo: boolean | "care" = false, done: () => string | null = () => this._l.t("notice.saved")): Promise<void> {
     if (this._formBusy || this._blocked || (this._conflict && !photo)) return;
     this._formBusy = true; this._error = "";
     const context = this._context; const before = this._base; const selectedArea = this._edits?.area;
@@ -2403,6 +2424,7 @@ export class SmartPlantsPanel extends LitElement {
       const plant = await operation();
       if (context !== this._context || !this.isConnected) return;
       if (plant) {
+        const message = done(); if (message) this._toast(message);
         const latest = this._plantById(plant.id);
         if (latest && latest.revision > plant.revision) { await this._refresh(false); return; }
         this._plants = this._plants.map(p => p.id === plant.id ? plant : p);
@@ -2410,16 +2432,19 @@ export class SmartPlantsPanel extends LitElement {
         else if (photo && before && this._base?.id === plant.id) this._photoUploaded(before, plant);
         else if (before && this._base?.id === plant.id) this._rebaseEdits(before, plant, saved);
         if (saved === "area" && selectedArea !== undefined) { this._baseArea = selectedArea; this._edit({ area: selectedArea }); this._areaReview = false; }
-        this._syncImage(); this._showSaved();
+        this._syncImage();
       }
-      if (deleted) { this._show({ kind: "list" }, true); }
+      if (deleted) { this._plants = this._plants.filter(p => p.id !== before?.id); this._show({ kind: "list" }, true); }
       await this._refresh(false);
     } catch (e) {
+      if (deleted) this._removing = null;
       if (context !== this._context || !this.isConnected) return;
       this._error = this._friendly(e);
       if (e instanceof ApiError && e.code === "revision_conflict") await this._refresh(false);
       if (e instanceof ApiError && ["integration_not_loaded", "unauthorized"].includes(e.code)) { this._blocked = true; this._clearImage(); }
-    } finally { if (context === this._context) this._formBusy = false; if (deleted) this._removing = null; }
+    } finally { if (context === this._context) this._formBusy = false;
+      if (deleted) { this._removing = null; if (this._refreshWaits) void this._refresh(false); }
+    }
   }
   // Takes over the record care photo uploads or removals returned. After a
   // retry on a revision conflict it may hold another change: care data is
@@ -2966,9 +2991,8 @@ export class SmartPlantsPanel extends LitElement {
         const spec = _EDITOR_BY_PROBLEM_ROLE[row.role]!;
         const thresholds = effectiveThresholds(plant, row.role, this._entities, this._states, l);
         const editing = this._thresholdRole === row.role && this._thresholdEdits !== null;
-        const saved = this._thresholdSaved[row.role];
         return html`<dt>${row.label}</dt><dd>${thresholds.length ? html`<ul class="thresholds" aria-label=${l.t("section.effective_thresholds_label", { label: row.label })}>${thresholds.map(t => html`<li><span class="threshold-label">${t.label}</span>: <span class="threshold-value">${t.value === null ? "—" : `${l.number(t.value)} ${t.unit}`}</span></li>`)}</ul>` : nothing}
-          <button class="threshold-toggle btn outline sm" type="button" aria-expanded=${editing ? "true" : "false"} aria-controls=${`${row.role}-editor`} ?disabled=${this._formBusy || this._blocked || !!this._conflict} @click=${() => this._toggleThresholdEdit(spec, plant)}>${editing ? l.t("section.advanced_diagnostics_cancel_edit") : l.t("section.advanced_diagnostics_edit_thresholds")}</button>${editing ? this._renderThresholdEditor(spec, plant) : nothing}${saved && !editing ? html`<p class="notice" role="status">${saved}</p>` : nothing}</dd>`;
+          <button class="threshold-toggle btn outline sm" type="button" aria-expanded=${editing ? "true" : "false"} aria-controls=${`${row.role}-editor`} ?disabled=${this._formBusy || this._blocked || !!this._conflict} @click=${() => this._toggleThresholdEdit(spec, plant)}>${editing ? l.t("section.advanced_diagnostics_cancel_edit") : l.t("section.advanced_diagnostics_edit_thresholds")}</button>${editing ? this._renderThresholdEditor(spec, plant) : nothing}</dd>`;
       })}</dl>` : html`<p>${l.t("other_targets.none")}</p>`}
       ${!winterThresholds(plant) && winterEditorRoles(plant).length ? html`<div class="winter-entry"><ha-icon aria-hidden="true" icon="mdi:snowflake"></ha-icon><span>${l.t("winter.add_hint")}</span>
         <button type="button" class="btn text sm" ?disabled=${this._formBusy || this._blocked || !!this._conflict} @click=${() => this._openWinterEditor(plant)}><ha-icon aria-hidden="true" icon="mdi:plus"></ha-icon>${l.t("winter.add")}</button></div>` : nothing}`;
@@ -3025,7 +3049,6 @@ export class SmartPlantsPanel extends LitElement {
     this._thresholdBaseline = { ...seeded };
     this._thresholdError = "";
     this._pendingThresholdSwitch = null;
-    this._thresholdSaved = { ...this._thresholdSaved, [spec.problemRole]: "" };
   }
   private _hasUnsavedThresholdChanges(): boolean {
     if (!this._thresholdEdits || !this._thresholdBaseline) return false;
@@ -3039,22 +3062,29 @@ export class SmartPlantsPanel extends LitElement {
     if (!pending) return;
     this._openThresholdEditor(pending.spec, pending.plant);
   }
-  private _editThreshold(part: Record<string, string>): void {
-    if (this._thresholdEdits) this._thresholdEdits = { ...this._thresholdEdits, ...part };
+  private _editThreshold(part: Record<string, string>, spec: ThresholdEditorSpec, plant: PlantRecord): void {
+    if (!this._thresholdEdits) return;
+    this._thresholdEdits = { ...this._thresholdEdits, ...part };
+    // Once the values fit, they are only checked again on the next Save.
+    if (this._thresholdError && !spec.validate(this._thresholdEdits, this._l, this._inheritedThresholds(spec, plant).values).error) this._thresholdError = "";
   }
   private _renderThresholdEditor(spec: ThresholdEditorSpec, plant: PlantRecord) {
     const edits = this._thresholdEdits;
     if (!edits) return nothing;
     const l = this._l;
     const inherited = this._inheritedThresholds(spec, plant);
-    const field = (key: string) => html`<label>${l.t(spec.labels[key]!, { unit: spec.unit })}<input type="number" step=${spec.step} min=${spec.min} max=${spec.max} inputmode="decimal" .value=${edits[key]} @input=${(e: Event) => this._editThreshold({ [key]: (e.target as HTMLInputElement).value })}></label><small>${l.t(inherited.species.has(key) ? "threshold.species_default_effective" : "threshold.default_effective", { default: l.number(inherited.values[key]!), unit: spec.unit })}</small><button type="button" @click=${() => this._editThreshold({ [key]: "" })}>${l.t("threshold.inherit")}</button>`;
+    // Refused on Save: the error follows the edits until the values fit.
+    const error = this._thresholdError ? spec.validate(edits, l, inherited.values).error : null;
+    const invalid = error ? invalidThresholdKeys(THRESHOLD_RULES[spec.problemRole]!, edits, inherited.values) : [];
+    const errorId = `${spec.problemRole}-error`;
+    const field = (key: string) => html`<label>${l.t(spec.labels[key]!, { unit: spec.unit })}<input type="number" step=${spec.step} min=${spec.min} max=${spec.max} inputmode="decimal" .value=${edits[key]} aria-invalid=${invalid.includes(key) ? "true" : "false"} aria-describedby=${invalid.includes(key) ? `${errorId} ${spec.problemRole}-${key}-hint` : `${spec.problemRole}-${key}-hint`} @input=${(e: Event) => this._editThreshold({ [key]: (e.target as HTMLInputElement).value }, spec, plant)}></label><small id=${`${spec.problemRole}-${key}-hint`}>${l.t(inherited.species.has(key) ? "threshold.species_default_effective" : "threshold.default_effective", { default: l.number(inherited.values[key]!), unit: spec.unit })}</small><button type="button" @click=${() => this._editThreshold({ [key]: "" }, spec, plant)}>${l.t("threshold.inherit")}</button>`;
     return html`<div id=${`${spec.problemRole}-editor`} class="threshold-editor" role="group" aria-label=${l.t("threshold.group_label", { label: l.t(`problem_phrase.${spec.problemRole}`) })}>
       <p>${l.t(spec.problemRole === "low_light" ? "threshold.intro_light" : "threshold.intro")}</p>
       <fieldset ?disabled=${this._formBusy || this._blocked || !!this._conflict}>
         <div class="grid">${spec.keys.map(k => html`<div>${field(k)}</div>`)}</div>
-        ${this._thresholdError ? html`<p class="error" role="alert">${this._thresholdError}</p>` : nothing}
+        ${error ? html`<p class="error" id=${errorId} role="alert">${error}</p>` : nothing}
         <div class="actions">
-          <button type="button" @click=${() => this._editThreshold(Object.fromEntries(spec.keys.map(k => [k, ""])))}>${l.t("threshold.inherit_all")}</button>
+          <button type="button" @click=${() => this._editThreshold(Object.fromEntries(spec.keys.map(k => [k, ""])), spec, plant)}>${l.t("threshold.inherit_all")}</button>
           <button type="button" @click=${() => { this._thresholdRole = null; this._thresholdEdits = null; this._thresholdBaseline = null; this._thresholdError = ""; this._pendingThresholdSwitch = null; }}>${l.t("common.cancel")}</button>
           <button type="button" class="primary" @click=${() => void this._saveThresholds(spec, plant)}>${l.t("threshold.save")}</button>
         </div>
@@ -3064,13 +3094,12 @@ export class SmartPlantsPanel extends LitElement {
   private async _saveThresholds(spec: ThresholdEditorSpec, plant: PlantRecord): Promise<void> {
     if (!this.hass || !this._thresholdEdits || this._formBusy || this._blocked || this._conflict) return;
     const { values, error } = spec.validate(this._thresholdEdits, this._l, this._inheritedThresholds(spec, plant).values);
-    if (error) { this._thresholdError = error; return; }
+    if (error) { this._thresholdError = error; this._focusInvalid(`#${spec.problemRole}-editor`); return; }
     this._thresholdError = "";
     const hass = this.hass;
-    await this._mutate(() => api.setThresholdOverrides(hass, plant.id, plant.revision, spec.configRole, values));
+    await this._mutate(() => api.setThresholdOverrides(hass, plant.id, plant.revision, spec.configRole, values), false, undefined, false, () => this._l.t(`threshold_saved.${spec.problemRole}`));
     if (!this._error) {
       this._thresholdRole = null; this._thresholdEdits = null; this._thresholdBaseline = null; this._pendingThresholdSwitch = null;
-      this._thresholdSaved = { ...this._thresholdSaved, [spec.problemRole]: this._l.t(`threshold_saved.${spec.problemRole}`) };
     }
   }
   // ---- Sensors section: generic per-role source assignment ----
@@ -3115,7 +3144,6 @@ export class SmartPlantsPanel extends LitElement {
     const seeded = roleSourceInput(c);
     this._sourceRole = role; this._sourceEdits = seeded; this._sourceBaseline = structuredClone(seeded); this._sourceMode = mode;
     this._sourceError = ""; this._pendingSourceSwitch = null; this._allSourceSensors = false; this._sourceUnavailable = null;
-    this._sourceSaved = { ...this._sourceSaved, [role]: "" };
     this._focusEditor(mode, role);
   }
   private _sourceRefused(plant: PlantRecord, role: string, mode: SourceMode): boolean {
@@ -3149,6 +3177,9 @@ export class SmartPlantsPanel extends LitElement {
   }
   private async _saveMoistureSensors(): Promise<void> {
     if (this._edits?.moisture && missingMainSensor(this._edits.moisture)) { this._moistureSourceError = this._l.t("validation.main_sensor"); return; }
+    // The save also sends the unsaved targets from the Settings tab.
+    const error = this._base && this._edits?.moisture ? validateMoisture(this._edits.moisture, this._defaults(this._base), this._l) : null;
+    if (error) { this._moistureSourceError = error; return; }
     this._moistureSourceError = "";
     await this._save("moisture");
     if (!this._error) this._moistureMode = null;
@@ -3289,13 +3320,12 @@ export class SmartPlantsPanel extends LitElement {
             <div class="actions"><button type="button" @click=${() => this._closeMoistureEditor()}>${l.t("common.cancel")}</button><button type="button" class="primary" @click=${() => void this._saveMoistureSensors()}>${l.t("sensors.save_moisture")}</button></div></fieldset></div>` : nothing}</dd>
         ${ROLE_SOURCE_SPECS.map(spec => {
           const editing = this._sourceRole === spec.role && this._sourceEdits !== null && this._sourceMode === "combine";
-          const saved = this._sourceSaved[spec.role];
           const label = readingLabel(l, spec.role);
           return html`<dt>${label}</dt><dd>${this._sourceSummary(plant, spec.role)}
             <button class="source-toggle btn text sm" type="button" aria-expanded=${editing ? "true" : "false"} aria-controls=${`${spec.role}-sources-editor`} aria-label=${editing ? l.t("common.cancel") : l.t("combine.edit_label", { role: readingPhrase(l, spec.role) })} ?disabled=${disabled} @click=${() => this._toggleSourceEdit(spec.role, plant, "combine")}>${editing ? l.t("common.cancel") : l.t("sensors.edit")}</button>
             ${editing ? this._renderSourceEditor(spec.role, plant) : nothing}
             ${!editing && this._sourceRefused(plant, spec.role, "combine") ? html`<p id=${`${spec.role}-sources-unavailable`} class="error" role="alert">${l.t("sensors.refused", { role: label })}</p>` : nothing}
-            ${saved && !editing ? html`<p class="notice" role="status">${saved}</p>` : nothing}</dd>`;
+            </dd>`;
         })}
       </dl>`;
   }
@@ -3542,10 +3572,9 @@ export class SmartPlantsPanel extends LitElement {
         latest = await api.setRoleStaleAfter(hass, plant.id, revision, role, desired.stale_after_seconds); revision = latest.revision;
       }
       return latest;
-    });
+    }, false, undefined, false, () => this._l.t("sensors.saved", { role: readingLabel(this._l, role) }));
     if (!this._error) {
       this._sourceRole = null; this._sourceEdits = null; this._sourceBaseline = null; this._pendingSourceSwitch = null;
-      this._sourceSaved = { ...this._sourceSaved, [role]: this._l.t("sensors.saved", { role: readingLabel(this._l, role) }) };
     }
   }
   // ---- Winter values ----
@@ -3750,7 +3779,7 @@ export class SmartPlantsPanel extends LitElement {
           ${(o && chip) || snoozed || winter ? html`<div class="hero-status">${o && chip ? html`<sp-status-chip .status=${o.status} .label=${chip.label} .more=${chip.more} .l=${l}></sp-status-chip>` : nothing}
             ${snoozed ? html`<span class="snooze"><sp-snooze-chip .label=${snoozed}></sp-snooze-chip><button type="button" class="btn text sm" ?disabled=${busy} aria-label=${l.t("snooze.resume_label", { name: plant.name })} @click=${() => this._resumeSnooze(plant.id)}>${l.t("snooze.resume")}</button></span>` : nothing}
             ${winter ? html`<button type="button" class="winter-chip" aria-expanded=${this._winterOpen ? "true" : "false"} aria-controls="winter-box" @click=${() => { this._winterOpen = !this._winterOpen; }}><ha-icon aria-hidden="true" icon="mdi:snowflake"></ha-icon><span>${winter}</span><ha-icon class="caret" aria-hidden="true" .icon=${this._winterOpen ? "mdi:menu-up" : "mdi:menu-down"}></ha-icon></button>` : nothing}
-            ${o ? html`<span class="reason">${headerReason(l, o)}${showWinterHint(plant, o) ? html` · ${l.t("winter.hint_storage")} <button type="button" class="btn text sm" ?disabled=${busy} @click=${() => this._openWinterEditor(plant)}>${l.t("winter.add")}</button>` : nothing}</span>` : nothing}</div>` : nothing}
+            ${o ? html`<span class="reason">${headerReason(l, o, undefined, wateringRest(l, o, this._timeZone()))}${showWinterHint(plant, o) ? html` · ${l.t("winter.hint_storage")} <button type="button" class="btn text sm" ?disabled=${busy} @click=${() => this._openWinterEditor(plant)}>${l.t("winter.add")}</button>` : nothing}</span>` : nothing}</div>` : nothing}
           ${winter && this._winterOpen && o?.winter ? this._renderWinterBox(plant, o.winter) : nothing}
           ${this._renderCareChips(plant, o)}
         </div>
@@ -3818,7 +3847,7 @@ export class SmartPlantsPanel extends LitElement {
       <div class="stack">
         <section class="sp-card" aria-labelledby="readings-heading"><div class="card-h"><h3 id="readings-heading">${l.t("readings.heading")}</h3>
           ${readings.length ? html`<button type="button" class="btn text sm" @click=${() => this._openSection("sensors")}>${l.t("readings.manage")}</button>` : nothing}</div>
-          ${readings.length ? html`<ul class="list">${readings.map(([role, reading]) => renderReadingRow(l, role, reading, this._states))}</ul>`
+          ${readings.length ? html`<ul class="list">${readings.map(([role, reading]) => renderReadingRow(l, role, reading, this._states, undefined, wateringRest(l, o, this._timeZone())))}</ul>`
             : !o && this._overviewError ? html`<p class="card-b muted">${l.t("readings.unavailable")}</p>`
             : html`<div class="card-b"><div class="empty-box"><span>${o?.status === "paused" ? l.t("detail.reason_paused") : l.t("readings.empty")}</span><button type="button" class="btn tonal sm" @click=${() => this._openSection("sensors")}>${l.t("readings.assign")}</button></div></div>`}
         </section>
@@ -3925,6 +3954,8 @@ export class SmartPlantsPanel extends LitElement {
     // Each field already says whether it holds the default or your own value,
     // so the card only adds where unchanged values come from.
     const targetLine = fromSpecies && !custom ? l.t("targets.from_species") : "";
+    const targetErrors = this._targetsChecked && edit.moisture ? moistureTargetErrors(edit.moisture.threshold_overrides, defaults, l) : {};
+    const sensorError = this._targetsChecked && edit.moisture && !Object.keys(targetErrors).length ? validateMoisture(edit.moisture, defaults, l) : null;
     const targetLabels: Record<typeof keys[number], MessageKey> = { min: "targets.needs_water", target: "targets.ideal", max: "targets.too_wet" };
     const lifecycleActive = plant.lifecycle_state === "active";
     return html`<section class="sp-card" aria-labelledby="plant-settings-heading"><div class="card-h"><h3 id="plant-settings-heading">${l.t("settings.plant_heading")}</h3></div>
@@ -3944,13 +3975,14 @@ export class SmartPlantsPanel extends LitElement {
       <section class="sp-card" aria-labelledby="targets-heading"><div class="card-h"><h3 id="targets-heading">${l.t("targets.heading")}</h3></div>
         <div class="card-b">${m && edit.moisture ? html`${targetLine ? html`<p class="small muted">${targetLine}</p>` : nothing}
           <fieldset ?disabled=${disabled}><div class="thr">${keys.map(k => {
-            const override = edit.moisture!.threshold_overrides[k];
-            return html`<div><label>${l.t(targetLabels[k])}<span class="field-suffix"><input type="number" min="1" max="99" step="1" inputmode="numeric" aria-label=${l.t(targetLabels[k])} .value=${override === null ? "" : String(override)} placeholder=${String(defaults[k])}
+            const override = edit.moisture!.threshold_overrides[k]; const error = targetErrors[k];
+            return html`<div><label>${l.t(targetLabels[k])}<span class="field-suffix"><input type="number" min="1" max="99" step="1" inputmode="numeric" aria-label=${l.t(targetLabels[k])} .value=${override === null ? "" : String(override)} placeholder=${String(defaults[k])} aria-invalid=${error ? "true" : "false"} aria-describedby=${error ? `target-${k}-error target-${k}-hint` : `target-${k}-hint`}
               @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; this._edit({ moisture: { ...edit.moisture!, threshold_overrides: { ...edit.moisture!.threshold_overrides, [k]: v.trim() === "" ? null : Number(v) } } }); }}><span aria-hidden="true">%</span></span></label>
-              <small>${override === null ? l.t("targets.default_hint", { value: l.percent(defaults[k]) }) : l.t("targets.custom_hint", { value: l.percent(defaults[k]) })}</small></div>`;
+              ${error ? html`<small class="error-text" id=${`target-${k}-error`}>${error}</small>` : nothing}<small id=${`target-${k}-hint`}>${override === null ? l.t("targets.default_hint", { value: l.percent(defaults[k]) }) : l.t("targets.custom_hint", { value: l.percent(defaults[k]) })}</small></div>`;
           })}</div>
+          ${sensorError ? html`<p class="error" role="alert">${l.t("targets.error_sensors", { error: sensorError })}</p>` : nothing}
           <div class="row"><button type="button" class="btn text sm" @click=${() => this._edit({ moisture: { ...edit.moisture!, threshold_overrides: { min: null, target: null, max: null } } })}>${l.t("targets.reset")}</button><span class="spacer"></span>
-            <button type="button" class="btn filled sm" @click=${() => void this._save("moisture")}>${l.t("targets.save")}</button></div></fieldset>`
+            <button type="button" class="btn filled sm" @click=${() => void this._saveTargets(plant)}>${l.t("targets.save")}</button></div></fieldset>`
           : html`<p class="error" role="alert">${l.t("moisture.incompatible")}</p>`}</div></section>
       ${this._renderWinterCard(plant)}
       ${this._expander("other_targets", "mdi:tune-variant", l.t("other_targets.heading"), l.t("other_targets.secondary"), () => this._renderOtherTargets(plant))}

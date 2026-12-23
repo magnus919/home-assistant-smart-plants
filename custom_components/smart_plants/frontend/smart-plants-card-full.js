@@ -633,7 +633,7 @@ var ke = {
 	"notice.area_changed_retained": "Der Home-Assistant-Bereich wurde von {from} zu {to} geändert. Deine Bereichsauswahl bleibt erhalten; prüfe sie vor dem Speichern.",
 	"notice.area_changed_synced": "Der Home-Assistant-Bereich wurde von {from} zu {to} geändert. Die Bereichsauswahl zeigt jetzt den nativen Bereich.",
 	"notice.related_failed": "Zugehörige Automatisierungen konnten nicht geladen werden.",
-	"notice.saved": "Gespeichert.",
+	"notice.saved": "Gespeichert",
 	"conflict.heading": "Diese Pflanze wurde an anderer Stelle geändert",
 	"conflict.revision": "Speichern ist angehalten, damit nichts überschrieben wird. Deine Änderungen bleiben erhalten.",
 	"conflict.roles_changed": "Sensoren oder Warnschwellen wurden geändert.",
@@ -810,7 +810,7 @@ var ke = {
 	"validation.primary": "Der Hauptsensor muss einer der zugewiesenen Sensoren oder „Keiner“ sein.",
 	"validation.main_sensor": "Wähle bei „Nur Hauptsensor“ einen Hauptsensor aus.",
 	"validation.stale_after": "„Keine Daten nach“ muss eine ganze Zahl von 60 bis 604.800 Sekunden sein.",
-	"validation.moisture_thresholds": "Wirksame Feuchte-Schwellenwerte müssen ganze Zahlen sein: 1 ≤ Minimum < Zielwert < Maximum ≤ 99, mit einer Spanne von mindestens 4 %.",
+	"validation.moisture_thresholds": "Die Zielwerte für die Bodenfeuchte unter „Einstellungen“ passen nicht zusammen. Korrigiere sie dort und speichere dann noch einmal.",
 	"validation.taxonomy": "Verwende eine Kategorie mit höchstens 60 Zeichen und höchstens 32 unterschiedliche Tags mit jeweils höchstens 60 Zeichen.",
 	"sensors.switch_prompt": "Du hast ungespeicherte Änderungen an den Sensoren für {role}. Wechseln und Änderungen verwerfen?",
 	"sensors.edit": "Ändern",
@@ -1156,6 +1156,8 @@ var ke = {
 	"moisture_bar.label_no_range": "Bodenfeuchte {value}",
 	"moisture_bar.label_no_value": "Bodenfeuchte hat keinen aktuellen Wert",
 	"moisture_bar.last_update": "Letzte Aktualisierung {age}",
+	"watering_rest.reason": "Vor Kurzem gegossen. Die Bodenfeuchte wird ab {when} wieder geprüft.",
+	"watering_rest.checked_from": "Wieder geprüft ab {when}",
 	"overview.status_unavailable": "Pflanzenstatus ist nicht verfügbar: {error}",
 	"overview.filter_label": "Nach Status filtern",
 	"overview.tile_all": "Alle Pflanzen",
@@ -1383,6 +1385,12 @@ var ke = {
 	"targets.custom_hint": "Eigener Wert · Standard {value}",
 	"targets.reset": "Auf Standard zurücksetzen",
 	"targets.save": "Zielwerte speichern",
+	"targets.error_number": "Gib eine ganze Zahl von 1 bis 99 ein.",
+	"targets.error_below": "Muss kleiner sein als „{field}“ ({value}).",
+	"targets.error_above": "Muss größer sein als „{field}“ ({value}).",
+	"targets.error_at_least": "Muss mindestens {value} sein.",
+	"targets.error_at_most": "Darf höchstens {value} sein.",
+	"targets.error_sensors": "Nicht gespeicherte Änderung unter Sensoren: {error}",
 	"other_targets.heading": "Weitere Zielwerte",
 	"other_targets.secondary": "Temperatur, Luftfeuchte, Licht, Düngerstand und Batterie",
 	"winter.other_targets_active": "Gerade gelten Winterwerte.",
@@ -2065,7 +2073,7 @@ var ke = {
 	"notice.area_changed_retained": "Home Assistant area changed from {from} to {to}. Your area selection is retained; review it before saving.",
 	"notice.area_changed_synced": "Home Assistant area changed from {from} to {to}. The area selector now reflects the native area.",
 	"notice.related_failed": "Related automations could not be loaded.",
-	"notice.saved": "Saved.",
+	"notice.saved": "Saved",
 	"conflict.heading": "This plant was changed somewhere else",
 	"conflict.revision": "Saving is paused so nothing gets overwritten. Your edits are kept.",
 	"conflict.roles_changed": "Sensors or alert thresholds changed.",
@@ -2242,7 +2250,7 @@ var ke = {
 	"validation.primary": "The main sensor must be one of the assigned sensors or None.",
 	"validation.main_sensor": "With Main sensor only, choose a main sensor.",
 	"validation.stale_after": "“Not updating after” must be a whole number from 60 to 604800 seconds.",
-	"validation.moisture_thresholds": "Effective moisture thresholds must be integers: 1 ≤ min < target < max ≤ 99, with a span of at least 4%.",
+	"validation.moisture_thresholds": "The soil moisture targets under Settings don't fit together. Correct them there, then save again.",
 	"validation.taxonomy": "Use a category up to 60 characters and at most 32 unique tags up to 60 characters each.",
 	"sensors.switch_prompt": "You have unsaved changes to the {role} sensors. Switch and discard them?",
 	"sensors.edit": "Change",
@@ -2588,6 +2596,8 @@ var ke = {
 	"moisture_bar.label_no_range": "Soil moisture {value}",
 	"moisture_bar.label_no_value": "Soil moisture has no current value",
 	"moisture_bar.last_update": "Last update {age}",
+	"watering_rest.reason": "Recently watered. Soil moisture is checked again from {when}.",
+	"watering_rest.checked_from": "Checked again from {when}",
 	"overview.status_unavailable": "Plant status is unavailable: {error}",
 	"overview.filter_label": "Filter by status",
 	"overview.tile_all": "All plants",
@@ -2815,6 +2825,12 @@ var ke = {
 	"targets.custom_hint": "Your value · default {value}",
 	"targets.reset": "Reset to defaults",
 	"targets.save": "Save targets",
+	"targets.error_number": "Enter a whole number from 1 to 99.",
+	"targets.error_below": "Must be lower than “{field}” ({value}).",
+	"targets.error_above": "Must be higher than “{field}” ({value}).",
+	"targets.error_at_least": "Must be at least {value}.",
+	"targets.error_at_most": "Must be {value} or lower.",
+	"targets.error_sensors": "Unsaved change under Sensors: {error}",
 	"other_targets.heading": "Other targets",
 	"other_targets.secondary": "Temperature, humidity, light, fertilizer level and battery",
 	"winter.other_targets_active": "Winter values apply now.",
@@ -3497,7 +3513,7 @@ var ke = {
 	"notice.area_changed_retained": "L'area in Home Assistant è cambiata da {from} a {to}. L'area che hai scelto viene mantenuta; controllala prima di salvare.",
 	"notice.area_changed_synced": "L'area in Home Assistant è cambiata da {from} a {to}. Il selettore dell'area ora mostra l'area di Home Assistant.",
 	"notice.related_failed": "Impossibile caricare le automazioni collegate.",
-	"notice.saved": "Salvato.",
+	"notice.saved": "Salvato",
 	"conflict.heading": "Questa pianta è stata modificata altrove",
 	"conflict.revision": "Il salvataggio è sospeso per non sovrascrivere nulla. Le tue modifiche sono conservate.",
 	"conflict.roles_changed": "Sono cambiati i sensori o le soglie degli avvisi.",
@@ -3674,7 +3690,7 @@ var ke = {
 	"validation.primary": "Il sensore principale deve essere uno dei sensori assegnati oppure «Nessuno».",
 	"validation.main_sensor": "Con «Solo sensore principale», scegli un sensore principale.",
 	"validation.stale_after": "«Non aggiornato dopo» deve essere un numero intero da 60 a 604800 secondi.",
-	"validation.moisture_thresholds": "Le soglie di umidità del terreno in uso devono essere numeri interi: 1 ≤ minimo < ideale < massimo ≤ 99, con almeno il 4% di differenza tra minimo e massimo.",
+	"validation.moisture_thresholds": "Le soglie di umidità del terreno in Impostazioni non sono coerenti tra loro. Correggile lì, poi salva di nuovo.",
 	"validation.taxonomy": "Usa una categoria di al massimo 60 caratteri e al massimo 32 tag diversi, ognuno di al massimo 60 caratteri.",
 	"sensors.switch_prompt": "Hai modifiche non salvate ai sensori di {role}. Vuoi cambiare e scartarle?",
 	"sensors.edit": "Modifica",
@@ -4020,6 +4036,8 @@ var ke = {
 	"moisture_bar.label_no_range": "Umidità del terreno {value}",
 	"moisture_bar.label_no_value": "Nessun valore attuale di umidità del terreno",
 	"moisture_bar.last_update": "Ultimo aggiornamento {age}",
+	"watering_rest.reason": "Annaffiata di recente. L'umidità del terreno viene ricontrollata da {when}.",
+	"watering_rest.checked_from": "Controllo di nuovo attivo da {when}",
 	"overview.status_unavailable": "Stato delle piante non disponibile: {error}",
 	"overview.filter_label": "Filtra per stato",
 	"overview.tile_all": "Tutte le piante",
@@ -4247,6 +4265,12 @@ var ke = {
 	"targets.custom_hint": "Valore tuo · predefinito {value}",
 	"targets.reset": "Ripristina predefiniti",
 	"targets.save": "Salva soglie",
+	"targets.error_number": "Inserisci un numero intero da 1 a 99.",
+	"targets.error_below": "Deve essere inferiore a «{field}» ({value}).",
+	"targets.error_above": "Deve essere superiore a «{field}» ({value}).",
+	"targets.error_at_least": "Deve essere almeno {value}.",
+	"targets.error_at_most": "Deve essere al massimo {value}.",
+	"targets.error_sensors": "Modifica non salvata in Sensori: {error}",
 	"other_targets.heading": "Altre soglie",
 	"other_targets.secondary": "Temperatura, umidità dell'aria, luce, livello di concime e batteria",
 	"winter.other_targets_active": "Ora valgono i valori invernali.",
@@ -5198,7 +5222,7 @@ function W(e, t, n, r) {
 // src/components/sp-moisture-bar.ts
 var Ze, Qe = (e) => Math.min(100, Math.max(0, e)), G = class extends R {
 	constructor(...e) {
-		super(...e), this.value = null, this.range = null, this.state = "ok", this.lastReported = null, this.now = void 0, this.l = Ve;
+		super(...e), this.value = null, this.range = null, this.state = "ok", this.lastReported = null, this.checkedFrom = null, this.now = void 0, this.l = Ve;
 	}
 	willUpdate() {
 		this.toggleAttribute("dimmed", this.state === "stale" || this.state === "unavailable");
@@ -5217,10 +5241,10 @@ var Ze, Qe = (e) => Math.min(100, Math.max(0, e)), G = class extends R {
       <div class="track" role="img" aria-label=${a}>
         ${o ? j`<div class="band" style="left:${s}%;width:${Math.max(0, c - s)}%"></div>` : N}
         ${l === null ? N : j`<div class="tick" style="left:${Qe(l)}%"></div>`}
-        ${n === null ? N : j`<div class="dot ${this.state}" style="left:${Math.min(98, Math.max(2, n))}%"></div>`}
+        ${n === null ? N : j`<div class="dot ${this.checkedFrom ? "resting" : this.state}" style="left:${Math.min(98, Math.max(2, n))}%"></div>`}
       </div>
       <div class="scale" aria-hidden="true"><span class="end">${e.t("moisture_bar.dry")}</span>${r ? j`<span>${e.t("moisture_bar.target", { range: r })}</span>` : N}<span class="end">${e.t("moisture_bar.wet")}</span></div>
-      ${u ? j`<div class="age"><ha-icon aria-hidden="true" icon="mdi:clock-outline"></ha-icon>${e.t("moisture_bar.last_update", { age: Je(e, this.lastReported, this.now) })}</div>` : N}`;
+      ${u ? j`<div class="age"><ha-icon aria-hidden="true" icon="mdi:clock-outline"></ha-icon>${e.t("moisture_bar.last_update", { age: Je(e, this.lastReported, this.now) })}</div>` : this.checkedFrom ? j`<div class="age"><ha-icon aria-hidden="true" icon="mdi:clock-outline"></ha-icon>${e.t("watering_rest.checked_from", { when: this.checkedFrom })}</div>` : N}`;
 	}
 };
 Ze = G, Ze.styles = [U, o`
@@ -5239,6 +5263,7 @@ Ze = G, Ze.styles = [U, o`
     .dot.low { background: var(--sp-warning); }
     .dot.high { background: var(--sp-info); }
     .dot.stale, .dot.unavailable { background: var(--sp-disabled); }
+    .dot.resting { background: var(--sp-text-secondary); }
     :host([dimmed]) .band, :host([dimmed]) .tick { opacity: .5; }
     .scale { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 11px; color: var(--sp-text-secondary); font-variant-numeric: tabular-nums; }
     /* In a narrow dashboard card only the target fits under the bar. The bar's
@@ -5250,7 +5275,7 @@ Ze = G, Ze.styles = [U, o`
     }
     .age { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; color: var(--sp-text-secondary); }
     .age ha-icon { --mdc-icon-size: 15px; }
-  `], W([z({ type: Number })], G.prototype, "value", void 0), W([z({ attribute: !1 })], G.prototype, "range", void 0), W([z({ reflect: !0 })], G.prototype, "state", void 0), W([z({ attribute: !1 })], G.prototype, "lastReported", void 0), W([z({ attribute: !1 })], G.prototype, "now", void 0), W([z({ attribute: !1 })], G.prototype, "l", void 0), customElements.get("sp-moisture-bar") || customElements.define("sp-moisture-bar", G);
+  `], W([z({ type: Number })], G.prototype, "value", void 0), W([z({ attribute: !1 })], G.prototype, "range", void 0), W([z({ reflect: !0 })], G.prototype, "state", void 0), W([z({ attribute: !1 })], G.prototype, "lastReported", void 0), W([z({ attribute: !1 })], G.prototype, "checkedFrom", void 0), W([z({ attribute: !1 })], G.prototype, "now", void 0), W([z({ attribute: !1 })], G.prototype, "l", void 0), customElements.get("sp-moisture-bar") || customElements.define("sp-moisture-bar", G);
 function $e() {
 	return typeof window.matchMedia == "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -5560,10 +5585,37 @@ function wt(e, t, n, r, i = Date.now()) {
 	let a = xt(t, i), o = a ? St(a, r) : null;
 	return o ? e.t("snooze.chip", { date: Ct(e, o, n).replace(/\s/g, "\xA0") }) : null;
 }
+// src/watering-rest.ts
+var Tt = 864e5, Et = 3e5;
+function Dt(e, t) {
+	let n = {
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23"
+	}, r;
+	try {
+		r = new Intl.DateTimeFormat("en-GB", {
+			...n,
+			...t ? { timeZone: t } : {}
+		});
+	} catch {
+		r = new Intl.DateTimeFormat("en-GB", n);
+	}
+	return r.format(e);
+}
+var Ot = ({ value: e, range: t }) => e !== null && (t.min !== null && e < t.min || t.max !== null && e > t.max);
+function kt(e, t, n, r = Date.now()) {
+	let i = t?.roles.moisture;
+	if (!t || !i || i.state !== "ok" || !Ot(i) || t.status === "paused" || !t.last_watered_at) return null;
+	let a = Date.parse(t.last_watered_at), o = a + Tt;
+	if (!Number.isFinite(a) || a > r + Et || o <= r) return null;
+	let s = vt(new Date(r).toISOString(), n), c = vt(new Date(o).toISOString(), n), l = Math.round((Date.parse(c) - Date.parse(s)) / 864e5);
+	return `${l <= 1 ? new Intl.RelativeTimeFormat(e.language, { numeric: "auto" }).format(l, "day") : e.calendar(c, { weekday: "long" })} ${e.recordedTime(`T${Dt(o, n)}`)}`;
+}
 // src/photo-retry.ts
-var Tt = 3e4;
-function Et(e, t = Date.now()) {
-	return e >= 5 ? null : t + Tt * 2 ** (e - 1);
+var At = 3e4;
+function jt(e, t = Date.now()) {
+	return e >= 5 ? null : t + At * 2 ** (e - 1);
 }
 // src/card/plant-state.ts
 var Y = "smart_plants", X = [
@@ -5614,14 +5666,14 @@ var Y = "smart_plants", X = [
 		sensor: "low_battery",
 		kinds: { low_battery: "battery_low" }
 	}
-], Dt = "stress", Ot = /* @__PURE__ */ new Set([
+], Mt = "stress", Nt = /* @__PURE__ */ new Set([
 	"needs_water",
 	"too_cold",
 	"too_dry",
 	"low_light",
 	"low_conductivity",
 	"battery_low"
-]), kt = {
+]), Pt = {
 	temperature: {
 		range: ["cold_threshold_celsius", "hot_threshold_celsius"],
 		clear: ["cold_clear_celsius", "hot_clear_celsius"]
@@ -5650,12 +5702,12 @@ var Y = "smart_plants", X = [
 		range: ["threshold_percent", null],
 		clear: ["clear_percent", null]
 	}
-}, Z = /* @__PURE__ */ new Set(["unavailable", "unknown"]), At = /* @__PURE__ */ new Set(["on", "off"]), Q = (e) => typeof e == "number" && Number.isFinite(e) ? e : null, jt = (e) => {
+}, Z = /* @__PURE__ */ new Set(["unavailable", "unknown"]), Ft = /* @__PURE__ */ new Set(["on", "off"]), Q = (e) => typeof e == "number" && Number.isFinite(e) ? e : null, It = (e) => {
 	if (Z.has(e)) return null;
 	let t = Number(e);
 	return e.trim() !== "" && Number.isFinite(t) ? t : null;
-}, Mt = (e) => e ? jt(e.state) : null;
-function Nt(e, t) {
+}, Lt = (e) => e ? It(e.state) : null;
+function Rt(e, t) {
 	let n = /* @__PURE__ */ new Map();
 	for (let r of Object.values(e.entities ?? {})) {
 		if (!r || r.device_id !== t || r.platform !== "smart_plants" || !r.translation_key) continue;
@@ -5664,14 +5716,14 @@ function Nt(e, t) {
 	}
 	return n;
 }
-function Pt(e) {
+function zt(e) {
 	return e?.identifiers?.find(([e]) => e === "smart_plants")?.[1] ?? null;
 }
-function Ft(e) {
-	return Object.values(e.devices ?? {}).filter((e) => !!e && Pt(e) !== null).sort((e, t) => It(e).localeCompare(It(t), void 0, { sensitivity: "base" }));
+function Bt(e) {
+	return Object.values(e.devices ?? {}).filter((e) => !!e && zt(e) !== null).sort((e, t) => Vt(e).localeCompare(Vt(t), void 0, { sensitivity: "base" }));
 }
-var It = (e) => e.name_by_user || e.name || "";
-function Lt(e) {
+var Vt = (e) => e.name_by_user || e.name || "";
+function Ht(e) {
 	if (e.allUnavailable) return {
 		status: "paused",
 		problems: []
@@ -5683,20 +5735,20 @@ function Lt(e) {
 	});
 	let r = !1, i = /* @__PURE__ */ new Set();
 	for (let n of X) {
-		let a = zt(e, n);
+		let a = Wt(e, n);
 		a ? (t.push({
 			role: n.role,
 			kind: a
-		}), r = !0) : a === void 0 && jt(e.readings[n.role] ?? "") !== null && i.add(n.role);
+		}), r = !0) : a === void 0 && It(e.readings[n.role] ?? "") !== null && i.add(n.role);
 	}
-	let a = e.moisture !== null && !Z.has(e.moisture), o = e.sensor_stale === "on", s = Rt(e), c = n !== null || At.has(e.needs_water ?? "") && At.has(e.too_wet ?? ""), l = s ? o ? "stale" : a && c ? null : "unavailable" : null;
+	let a = e.moisture !== null && !Z.has(e.moisture), o = e.sensor_stale === "on", s = Ut(e), c = n !== null || Ft.has(e.needs_water ?? "") && Ft.has(e.too_wet ?? ""), l = s ? o ? "stale" : a && c ? null : "unavailable" : null;
 	l && t.push({
 		role: "moisture",
 		kind: l
 	});
-	let u = Vt(e, i);
+	let u = Kt(e, i);
 	t.push(...u);
-	let d = !s && !X.some(({ role: t }) => t !== "battery" && Bt(e, t));
+	let d = !s && !X.some(({ role: t }) => t !== "battery" && Gt(e, t));
 	d && t.push({
 		role: "moisture",
 		kind: "no_sensors"
@@ -5707,18 +5759,18 @@ function Lt(e) {
 		problems: t
 	};
 }
-function Rt(e) {
+function Ut(e) {
 	return e.sources === null ? e.moisture !== null && !Z.has(e.moisture) || e.sensor_stale === "on" : e.sources > 0;
 }
-function zt(e, t) {
+function Wt(e, t) {
 	if (e.stress_problems) return e.stress_problems[t.role] ?? null;
 	let n = e.stress[t.role];
-	return n?.state === "on" ? t.kinds[n.reason ?? ""] ?? Dt : n?.state === "off" ? null : void 0;
+	return n?.state === "on" ? t.kinds[n.reason ?? ""] ?? Mt : n?.state === "off" ? null : void 0;
 }
-function Bt(e, t) {
-	return jt(e.readings[t] ?? "") !== null || At.has(e.stress[t]?.state ?? "") || e.input_problems[t] !== void 0 || e.stress_problems?.[t] !== void 0;
+function Gt(e, t) {
+	return It(e.readings[t] ?? "") !== null || Ft.has(e.stress[t]?.state ?? "") || e.input_problems[t] !== void 0 || e.stress_problems?.[t] !== void 0;
 }
-function Vt(e, t) {
+function Kt(e, t) {
 	let n = [];
 	for (let { role: r } of X) {
 		let i = e.input_problems[r];
@@ -5732,7 +5784,7 @@ function Vt(e, t) {
 	}
 	return n;
 }
-function Ht(e, t) {
+function qt(e, t) {
 	let n = (n) => {
 		let r = t.get(n);
 		return r ? e.states[r] : void 0;
@@ -5761,12 +5813,12 @@ function Ht(e, t) {
 		sensor_stale: n("binary_sensor.sensor_stale")?.state ?? null,
 		sources: Q(n("binary_sensor.sensor_stale")?.attributes.sources),
 		stress: r,
-		input_problems: Ut(a.input_problems) ?? {},
-		stress_problems: Ut(a.stress_problems),
+		input_problems: Jt(a.input_problems) ?? {},
+		stress_problems: Jt(a.stress_problems),
 		readings: o
 	};
 }
-function Ut(e) {
+function Jt(e) {
 	if (typeof e != "object" || !e || Array.isArray(e)) return null;
 	let t = {};
 	for (let { role: n } of X) {
@@ -5775,11 +5827,11 @@ function Ut(e) {
 	}
 	return t;
 }
-var Wt = /* @__PURE__ */ new Set(["temperature", "soil_temperature"]), Gt = (e, t) => t === "°F" ? Math.round((e * 9 / 5 + 32) * 10) / 10 : t === "K" ? Math.round((e + 273.15) * 100) / 100 : e;
-function Kt(e, t, n) {
-	let r = kt[e], i = (r) => {
+var Yt = /* @__PURE__ */ new Set(["temperature", "soil_temperature"]), Xt = (e, t) => t === "°F" ? Math.round((e * 9 / 5 + 32) * 10) / 10 : t === "K" ? Math.round((e + 273.15) * 100) / 100 : e;
+function Zt(e, t, n) {
+	let r = Pt[e], i = (r) => {
 		let i = r && t && !Z.has(t.state) ? Q(t.attributes[r]) : null;
-		return i !== null && Wt.has(e) ? Gt(i, n) : i;
+		return i !== null && Yt.has(e) ? Xt(i, n) : i;
 	};
 	return {
 		range: {
@@ -5793,22 +5845,22 @@ function Kt(e, t, n) {
 		}
 	};
 }
-function qt(e, t, n) {
-	return n ? "stale" : e === null ? "unavailable" : t ? Ot.has(t.kind) ? "low" : "high" : "ok";
+function Qt(e, t, n) {
+	return n ? "stale" : e === null ? "unavailable" : t ? Nt.has(t.kind) ? "low" : "high" : "ok";
 }
-function Jt(e, t) {
-	let n = e.devices?.[t], r = Pt(n);
+function $t(e, t) {
+	let n = e.devices?.[t], r = zt(n);
 	if (!n || !r) return { kind: "missing" };
-	let i = Nt(e, t), a = (t) => {
+	let i = Rt(e, t), a = (t) => {
 		let n = i.get(t);
 		return n ? e.states[n] : void 0;
-	}, o = Ht(e, i), { status: s, problems: c } = Lt(o), l = s === "paused", u = {}, d = a("sensor.moisture"), f = Mt(d), p = o.sensor_stale === "on", ee = Rt(o);
+	}, o = qt(e, i), { status: s, problems: c } = Ht(o), l = s === "paused", u = {}, d = a("sensor.moisture"), f = Lt(d), p = o.sensor_stale === "on", ee = Ut(o);
 	if (!l && (f !== null || ee)) {
 		let e = d?.attributes ?? {}, t = Q(e.min_threshold_percent), n = Q(e.max_threshold_percent);
 		u.moisture = {
 			value: f,
 			unit: "%",
-			state: qt(f, c.find((e) => e.role === "moisture" && (e.kind === "needs_water" || e.kind === "too_wet")), p),
+			state: Qt(f, c.find((e) => e.role === "moisture" && (e.kind === "needs_water" || e.kind === "too_wet")), p),
 			range: {
 				min: t,
 				target: Q(e.target_threshold_percent),
@@ -5824,13 +5876,13 @@ function Jt(e, t) {
 	}
 	for (let e of Ue) {
 		if (e === "moisture" || l) continue;
-		let t = a(`sensor.${e}`), n = Mt(t), r = c.find((t) => t.role === e), i = r?.kind === "stale" || r?.kind === "unavailable";
+		let t = a(`sensor.${e}`), n = Lt(t), r = c.find((t) => t.role === e), i = r?.kind === "stale" || r?.kind === "unavailable";
 		if (n === null && !i) continue;
-		let o = X.find((t) => t.role === e), s = typeof t?.attributes.unit_of_measurement == "string" ? t.attributes.unit_of_measurement : "", { range: d, clear: f } = Kt(e, o ? a(`binary_sensor.${o.sensor}`) : void 0, s);
+		let o = X.find((t) => t.role === e), s = typeof t?.attributes.unit_of_measurement == "string" ? t.attributes.unit_of_measurement : "", { range: d, clear: f } = Zt(e, o ? a(`binary_sensor.${o.sensor}`) : void 0, s);
 		u[e] = {
 			value: n,
 			unit: s,
-			state: qt(n, i ? void 0 : r, r?.kind === "stale"),
+			state: Qt(n, i ? void 0 : r, r?.kind === "stale"),
 			range: d,
 			clear: f,
 			last_reported: null,
@@ -5850,7 +5902,7 @@ function Jt(e, t) {
 		reason: _ === "rest_period" || _ === "dormant_storage" ? _ : null,
 		until: null,
 		roles: []
-	} : null, y = Ue.filter((e) => e !== "moisture").map((e) => i.get(`sensor.${e}`)).find((t) => t !== void 0 && Mt(e.states[t]) !== null), b = i.get("sensor.moisture") ?? null, x = a("binary_sensor.sensor_stale")?.attributes, S = x && "photo_id" in x ? typeof x.photo_id == "string" && x.photo_id ? x.photo_id : null : void 0, C = n.model?.trim(), w = {
+	} : null, y = Ue.filter((e) => e !== "moisture").map((e) => i.get(`sensor.${e}`)).find((t) => t !== void 0 && Lt(e.states[t]) !== null), b = i.get("sensor.moisture") ?? null, x = a("binary_sensor.sensor_stale")?.attributes, S = x && "photo_id" in x ? typeof x.photo_id == "string" && x.photo_id ? x.photo_id : null : void 0, C = n.model?.trim(), w = {
 		plant_id: r,
 		revision: 0,
 		lifecycle_state: l ? "disabled" : "active",
@@ -5869,7 +5921,7 @@ function Jt(e, t) {
 		kind: "plant",
 		deviceId: t,
 		plantId: r,
-		name: It(n),
+		name: Vt(n),
 		area: n.area_id && e.areas?.[n.area_id]?.name || null,
 		species: C && C !== "Plant" ? C : null,
 		overview: w,
@@ -5880,16 +5932,16 @@ function Jt(e, t) {
 	};
 }
 // src/card/plant-card.ts
-var Yt, Xt = "smart-plants-plant-card-content", Zt = "/smart-plants";
-function Qt(e, t) {
+var en, tn = "smart-plants-plant-card-content", nn = "/smart-plants";
+function rn(e, t) {
 	let n = e?.response?.events, r = Array.isArray(n) ? n.find((e) => e?.plant_id === t && e.kind === "watering") : void 0;
 	return typeof r?.event_id == "string" ? r.event_id : null;
 }
-function $t(e) {
+function an(e) {
 	let t = -e.getTimezoneOffset(), n = (e) => String(Math.trunc(Math.abs(e))).padStart(2, "0");
 	return `${new Date(e.getTime() + t * 6e4).toISOString().slice(0, 19)}${t < 0 ? "-" : "+"}${n(t / 60)}:${n(t % 60)}`;
 }
-var en = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code : null, tn = () => Be({ language: document.documentElement.lang || "en" }), $ = class extends R {
+var on = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code : null, sn = () => Be({ language: document.documentElement.lang || "en" }), $ = class extends R {
 	constructor(...e) {
 		super(...e), this._config = null, this._busy = !1, this._photo = null, this._photoFor = null, this._photoRequest = 0, this._photoLoading = !1, this._photoAttempts = 0, this._photoRetryAt = null, this._wasConnected = !0, this._retired = null, this._retiredFor = null;
 	}
@@ -5912,11 +5964,14 @@ var en = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code 
 	get _l() {
 		return Be(this.hass);
 	}
+	get _timeZone() {
+		return typeof this.hass?.config?.time_zone == "string" ? this.hass.config.time_zone : void 0;
+	}
 	get _admin() {
 		return this.hass?.user?.is_admin === !0;
 	}
 	_plant() {
-		return !this.hass || !this._config?.device_id ? null : Jt(this.hass, this._config.device_id);
+		return !this.hass || !this._config?.device_id ? null : $t(this.hass, this._config.device_id);
 	}
 	_syncPhoto() {
 		let e = this._plant();
@@ -5946,7 +6001,7 @@ var en = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code 
 		});
 	}
 	_photoFailed() {
-		this._photoRetryAt = Et(this._photoAttempts);
+		this._photoRetryAt = jt(this._photoAttempts);
 	}
 	_syncRetired(e) {
 		let t = e?.kind === "missing" ? this._config?.device_id ?? null : null;
@@ -5986,7 +6041,7 @@ var en = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code 
 		history.pushState(null, "", e), window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: !1 } }));
 	}
 	_open(e, t) {
-		this._admin ? this._navigate(`${Zt}/plant/${encodeURIComponent(e.plantId)}${t ? `/${t}` : ""}`) : e.moreInfoEntity && this.dispatchEvent(new CustomEvent("hass-more-info", {
+		this._admin ? this._navigate(`${nn}/plant/${encodeURIComponent(e.plantId)}${t ? `/${t}` : ""}`) : e.moreInfoEntity && this.dispatchEvent(new CustomEvent("hass-more-info", {
 			bubbles: !0,
 			composed: !0,
 			detail: { entityId: e.moreInfoEntity }
@@ -5994,19 +6049,19 @@ var en = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code 
 	}
 	async _logWatering(e) {
 		if (!this.hass || this._busy) return;
-		let t = this.hass, n = this._l, r = $t(/* @__PURE__ */ new Date());
+		let t = this.hass, n = this._l, r = an(/* @__PURE__ */ new Date());
 		this._busy = !0;
 		try {
 			let i = {
 				kind: "watering",
 				occurred_at: r
-			}, a = { device_id: e.deviceId }, o = this._admin && !!t.callWS, s = o ? await t.callService(Y, "log_care", i, a, !1, !0) : await t.callService(Y, "log_care", i, a, !1), c = o ? Qt(s, e.plantId) : null, l = n.t("watering.logged", { name: e.name });
+			}, a = { device_id: e.deviceId }, o = this._admin && !!t.callWS, s = o ? await t.callService(Y, "log_care", i, a, !1, !0) : await t.callService(Y, "log_care", i, a, !1), c = o ? rn(s, e.plantId) : null, l = n.t("watering.logged", { name: e.name });
 			c ? this._toast(l, {
 				text: n.t("watering.undo"),
 				action: () => void this._undo(e, c)
 			}) : this._toast(l);
 		} catch (t) {
-			this._toast(en(t) === "unauthorized" ? n.t("plant_card.unauthorized") : n.t("plant_card.log_failed", { name: e.name }));
+			this._toast(on(t) === "unauthorized" ? n.t("plant_card.unauthorized") : n.t("plant_card.log_failed", { name: e.name }));
 		} finally {
 			this._busy = !1;
 		}
@@ -6043,7 +6098,7 @@ var en = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code 
 		return j`<ha-card><div class="warning" role="alert"><ha-icon aria-hidden="true" icon="mdi:alert-outline"></ha-icon><div><strong>${e}</strong><p>${t}</p></div></div></ha-card>`;
 	}
 	_renderPlant(e, t) {
-		let n = this._config, r = e.overview, i = r.status === "paused", a = ft(t, r), o = i ? t.t("plant_card.paused") : ht(t, r), s = Date.now(), c = typeof this.hass?.config?.time_zone == "string" ? this.hass.config.time_zone : void 0, l = i ? null : wt(t, r.snoozed_until, vt(new Date(s).toISOString(), c) ?? "", c, s), u = this._admin || e.moreInfoEntity !== null, d = t.t(this._admin ? "plant_card.open_label" : "plant_card.details_label", { name: e.name });
+		let n = this._config, r = e.overview, i = r.status === "paused", a = ft(t, r), o = i ? t.t("plant_card.paused") : ht(t, r), s = Date.now(), c = this._timeZone, l = i ? null : wt(t, r.snoozed_until, vt(new Date(s).toISOString(), c) ?? "", c, s), u = this._admin || e.moreInfoEntity !== null, d = t.t(this._admin ? "plant_card.open_label" : "plant_card.details_label", { name: e.name });
 		return j`<ha-card>
       <div class="head"><sp-plant-avatar .src=${this._photo} .name=${e.name} .l=${t} @photo-error=${() => this._dropPhoto()}></sp-plant-avatar>
         <div class="title"><h2>${u ? j`<button type="button" class="name" title=${d} @click=${() => this._open(e)}>${e.name}</button>` : e.name}</h2>
@@ -6064,12 +6119,12 @@ var en = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code 
 	_renderReadings(e, t) {
 		let n = e.overview, r = n.roles.moisture, i = _t(n);
 		return n.status === "no_sensors" && !i.length ? j`<div class="empty-box"><span>${t.t("card.no_sensors")}</span>${this._admin ? j`<button type="button" class="text-button" aria-label=${t.t("card.assign_label", { name: e.name })} @click=${() => this._open(e, "sensors")}>${t.t("card.assign")}</button>` : N}</div>` : !r && !i.length ? N : j`<div class="readings">
-      ${r ? j`<sp-moisture-bar .value=${r.value} .range=${r.range} .state=${r.state} .l=${t}></sp-moisture-bar>` : N}
+      ${r ? j`<sp-moisture-bar .value=${r.value} .range=${r.range} .state=${r.state} .checkedFrom=${kt(t, n, this._timeZone)} .l=${t}></sp-moisture-bar>` : N}
       ${i.length ? j`<div class="chips">${i.map(([e, n]) => j`<sp-reading-chip .role=${e} .value=${n.value} .unit=${n.unit} .state=${n.state} .range=${n.range} .l=${t}></sp-reading-chip>`)}</div>` : N}
     </div>`;
 	}
 };
-Yt = $, Yt.styles = [U, o`
+en = $, en.styles = [U, o`
     :host { display: block; container-type: inline-size; }
     ha-card { display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative; color: var(--sp-text);
       background: var(--ha-card-background, var(--sp-card)); border-radius: var(--ha-card-border-radius, 12px);
@@ -6134,9 +6189,9 @@ Yt = $, Yt.styles = [U, o`
       .foot { padding: 6px 6px 8px 12px; }
       .warning { padding: 12px; }
     }
-  `], W([z({ attribute: !1 })], $.prototype, "hass", void 0), W([Oe()], $.prototype, "_config", void 0), W([Oe()], $.prototype, "_busy", void 0), W([Oe()], $.prototype, "_photo", void 0), W([Oe()], $.prototype, "_retired", void 0), customElements.get("smart-plants-plant-card-content") || customElements.define(Xt, $);
-function nn() {
-	let e = tn(), t = {
+  `], W([z({ attribute: !1 })], $.prototype, "hass", void 0), W([Oe()], $.prototype, "_config", void 0), W([Oe()], $.prototype, "_busy", void 0), W([Oe()], $.prototype, "_photo", void 0), W([Oe()], $.prototype, "_retired", void 0), customElements.get("smart-plants-plant-card-content") || customElements.define(tn, $);
+function cn() {
+	let e = sn(), t = {
 		device_id: "plant_card.editor_plant",
 		show_readings: "plant_card.editor_show_readings",
 		show_watering: "plant_card.editor_show_watering"
@@ -6166,9 +6221,9 @@ function nn() {
 		computeHelper: (t) => n[t.name] ? e.t(n[t.name]) : void 0
 	};
 }
-function rn(e) {
-	let t = Ft(e), n = t.find((t) => {
-		let n = Jt(e, t.id);
+function ln(e) {
+	let t = Bt(e), n = t.find((t) => {
+		let n = $t(e, t.id);
 		return n.kind === "plant" && n.overview.status === "needs_water";
 	}) ?? t[0];
 	return {
@@ -6177,4 +6232,4 @@ function rn(e) {
 		show_watering: !0
 	};
 }
-export { Xt as CONTENT_ELEMENT, Zt as PANEL_PATH, $ as SmartPlantsPlantCardContent, nn as getConfigForm, rn as getStubConfig };
+export { tn as CONTENT_ELEMENT, nn as PANEL_PATH, $ as SmartPlantsPlantCardContent, cn as getConfigForm, ln as getStubConfig };

@@ -92,8 +92,10 @@ test("temperature editor: open, filtered picker, add, save, axe", async ({ page 
   expect(options.some(o => o.includes("sensor.soil"))).toBe(false);
   await picker.selectOption("sensor.living_temp");
   await audit(page, info, "sensors-editor-open");
+  // Home Assistant shows the toast; the harness only sees its event.
+  const toast = page.evaluate(() => new Promise<string>(resolve => document.addEventListener("hass-notification", e => resolve((e as CustomEvent<{ message: string }>).detail.message), { once: true })));
   await editor.getByRole("button", { name: "Save temperature sensors", exact: true }).click();
-  await expect(page.getByText("Temperature sensors saved.", { exact: true })).toBeVisible();
+  expect(await toast).toBe("Temperature sensors saved.");
   await expect(roleRow(page, "Temperature")).toContainText("1 sensor");
   await expect(page.locator("smart-plants-panel section", { hasText: "Assigned sensors" })).toContainText("Living room temperature");
 });

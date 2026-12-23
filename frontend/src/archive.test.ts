@@ -136,6 +136,51 @@ describe("retiring a plant", () => {
     expect(el.shadowRoot!.querySelector("h1")!.textContent).toBe("Smart Plants");
   });
 
+  it.each([["retire-plant", "Retire", "archive"], ["delete-plant", "Delete", "delete"]])("keeps the plant page as it is while %s runs", async (item, confirm, command) => {
+    const plant = withSensor(sample); let gone = false; let finish!: () => void;
+    const listeners = new Map<string, () => void>();
+    const h = harness([plant], msg => {
+      if (msg.type === "smart_plants/plants/list") return { plants: gone ? [] : [plant], archived_count: 0 };
+      if (msg.type === "config/device_registry/list" && gone) return [];
+      if (msg.type === `smart_plants/plants/${command}`) {
+        gone = true; listeners.get("device_registry_updated")!();
+        return new Promise(resolve => { finish = () => resolve(command === "archive" ? { archived: { ...summary, id: plant.id } } : {}); });
+      }
+      return undefined;
+    });
+    h.hass.connection.subscribeEvents = (async <T,>(callback: (event: T) => void, event: string) => { listeners.set(event, () => callback({} as T)); return () => undefined; }) as NonNullable<HomeAssistantLike["connection"]["subscribeEvents"]>;
+    const el = await mount(h.hass);
+    await click(el, "Aloe"); await choose(el, item); await click(el, confirm);
+    await settle(el); await settle(el); await settle(el);
+    expect(el.shadowRoot!.textContent).not.toContain("Plant not found");
+    expect(el.shadowRoot!.textContent).not.toContain("area changed");
+    expect(el.shadowRoot!.querySelector(".hero-name")!.textContent).toBe("Aloe");
+    // The overview never shows the plant that is gone, not even for a moment.
+    const seen: number[] = [];
+    const show = (el as unknown as { _show(view: unknown, force?: boolean): void })._show.bind(el);
+    (el as unknown as { _show(view: unknown, force?: boolean): void })._show = (view, force) => { show(view, force); seen.push((el as unknown as { _plants: unknown[] })._plants.length); };
+    finish(); await settle(el); await settle(el);
+    expect(seen).toEqual([0]); expect(overviewHidden(el)).toBe(false);
+  });
+
+  it("reads the plants again when retiring fails after the device was removed", async () => {
+    const plant = withSensor(sample); let gone = false; let fail!: () => void;
+    const listeners = new Map<string, () => void>();
+    const h = harness([plant], msg => {
+      if (msg.type === "smart_plants/plants/list") return { plants: gone ? [] : [plant], archived_count: 0 };
+      if (msg.type === "smart_plants/plants/archive") {
+        gone = true; listeners.get("device_registry_updated")!();
+        return new Promise((_, reject) => { fail = () => reject({ code: "unknown_error", message: "lost" }); });
+      }
+      return undefined;
+    });
+    h.hass.connection.subscribeEvents = (async <T,>(callback: (event: T) => void, event: string) => { listeners.set(event, () => callback({} as T)); return () => undefined; }) as NonNullable<HomeAssistantLike["connection"]["subscribeEvents"]>;
+    const el = await mount(h.hass);
+    await click(el, "Aloe"); await choose(el, "retire-plant"); await click(el, "Retire"); await settle(el);
+    fail(); await settle(el); await settle(el);
+    expect(el.shadowRoot!.textContent).toContain("deleted in another session");
+  });
+
   it("puts a Retired plants button next to the bell on the overview", async () => {
     const h = harness([sample], msg => {
       if (msg.type === "smart_plants/plants/list") return { plants: [sample], archived_count: 1 };

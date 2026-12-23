@@ -134,6 +134,9 @@ for (const spec of EDITORS) {
     const err = editor.getByRole("alert");
     await expect(err).toBeVisible();
     await expect(err).toContainText("Check the values");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(/Check the values/);
     // Keyboard reach: per-field Inherit button and Save primary must be tabbable.
     const inherit = editor.getByRole("button", { name: "Inherit", exact: true }).first();
     await expect(inherit).toBeVisible();

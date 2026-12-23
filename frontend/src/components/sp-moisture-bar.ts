@@ -9,7 +9,8 @@ import { themeFallbacks } from "./shared-styles.js";
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
 // Soil moisture on a 0–100 % track with the target band, the target tick and
-// the current value. Greyed out with the age of the last reading when stale.
+// the current value. Greyed out with the age of the last reading when stale,
+// and with a neutral dot while the check rests after a watering.
 export class SpMoistureBar extends LitElement {
   static styles = [themeFallbacks, css`
     :host { display: block; font-size: 13px; color: var(--sp-text); }
@@ -27,6 +28,7 @@ export class SpMoistureBar extends LitElement {
     .dot.low { background: var(--sp-warning); }
     .dot.high { background: var(--sp-info); }
     .dot.stale, .dot.unavailable { background: var(--sp-disabled); }
+    .dot.resting { background: var(--sp-text-secondary); }
     :host([dimmed]) .band, :host([dimmed]) .tick { opacity: .5; }
     .scale { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 11px; color: var(--sp-text-secondary); font-variant-numeric: tabular-nums; }
     /* In a narrow dashboard card only the target fits under the bar. The bar's
@@ -45,6 +47,8 @@ export class SpMoistureBar extends LitElement {
   @property({ reflect: true }) public state: ReadingState = "ok";
   // ISO timestamp of the last reading, shown when the reading is stale.
   @property({ attribute: false }) public lastReported: string | null = null;
+  // "tomorrow 23:02" while the check rests after a watering, else null.
+  @property({ attribute: false }) public checkedFrom: string | null = null;
   @property({ attribute: false }) public now: number | undefined = undefined;
   @property({ attribute: false }) public l: Localizer = ENGLISH;
 
@@ -73,10 +77,11 @@ export class SpMoistureBar extends LitElement {
       <div class="track" role="img" aria-label=${label}>
         ${hasRange ? html`<div class="band" style="left:${min}%;width:${Math.max(0, max - min)}%"></div>` : nothing}
         ${target !== null ? html`<div class="tick" style="left:${clamp(target)}%"></div>` : nothing}
-        ${value !== null ? html`<div class="dot ${this.state}" style="left:${Math.min(98, Math.max(2, value))}%"></div>` : nothing}
+        ${value !== null ? html`<div class="dot ${this.checkedFrom ? "resting" : this.state}" style="left:${Math.min(98, Math.max(2, value))}%"></div>` : nothing}
       </div>
       <div class="scale" aria-hidden="true"><span class="end">${l.t("moisture_bar.dry")}</span>${rangeText ? html`<span>${l.t("moisture_bar.target", { range: rangeText })}</span>` : nothing}<span class="end">${l.t("moisture_bar.wet")}</span></div>
-      ${showAge ? html`<div class="age"><ha-icon aria-hidden="true" icon="mdi:clock-outline"></ha-icon>${l.t("moisture_bar.last_update", { age: relativeTime(l, this.lastReported!, this.now) })}</div>` : nothing}`;
+      ${showAge ? html`<div class="age"><ha-icon aria-hidden="true" icon="mdi:clock-outline"></ha-icon>${l.t("moisture_bar.last_update", { age: relativeTime(l, this.lastReported!, this.now) })}</div>`
+        : this.checkedFrom ? html`<div class="age"><ha-icon aria-hidden="true" icon="mdi:clock-outline"></ha-icon>${l.t("watering_rest.checked_from", { when: this.checkedFrom })}</div>` : nothing}`;
   }
 }
 
