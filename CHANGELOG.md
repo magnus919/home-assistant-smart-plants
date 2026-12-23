@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A yearly care task with a long range of months, such as January to December, no longer skips a
+  year: a Done or **Skip this time** near the end of one range doesn't count for the next one too.
+- Logging a watering that takes the place of one Smart Plants detected keeps the note you had
+  added to the detected one, unless the new entry has its own note.
+- The *Retired* and *Restored* notes in the care history show the local date. Shortly after
+  midnight they could show the day before.
 - In the 24 hours after a watering, when *Needs water* and *Too wet* stay off, the panel and the
   dashboard card no longer say that soil moisture outside its target is in range. They show the
   reading in a neutral color and say when it is checked again.

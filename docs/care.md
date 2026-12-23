@@ -141,12 +141,14 @@ of the rise:
   never logged twice. The soil settling after a watering doesn't log another one either.
 - A watering you log within 6 hours of one Smart Plants detected takes its place with your time
   and note instead of adding a second one. This holds for **Watered** in the panel and on the
-  card, the **Watered** button entity and the `smart_plants.log_care` action. Photos added to
-  the detected watering move to your entry; one whose photos would take your entry past 4
-  photos stays as it is. **Undo** after such a replacement removes your entry, with the photos
-  it took over, and doesn't bring the detected one back, so the plant has no watering logged
-  for that time.
-- The care history marks the entry *from sensor*. It has no note, and
+  card, the **Watered** button entity and the `smart_plants.log_care` action. If you had added
+  a note to the detected watering and your entry has none, your entry keeps that note; if both
+  have one, yours wins. Photos added to the detected watering move to your entry. A detected
+  watering stays as it is when its photos would take your entry past 4 photos, or when your
+  entry already took over the note of another one. **Undo** after such a replacement removes
+  your entry, with the note and photos it took over, and doesn't bring the detected one back,
+  so the plant has no watering logged for that time.
+- The care history marks the entry *from sensor*. It has no note until you add one, and
   its `provenance` is `sensor` in the WebSocket API. Edit or delete it like any other entry.
 - With several sensors, the value can jump without any water when a sensor drops out, comes
   back, is added or is swapped. Smart Plants then starts watching afresh instead of logging a
@@ -190,7 +192,8 @@ Select **Add task**, pick the type and choose when it is due:
   Done or skip. With a rest period, **Only in the growing season** lets the task wait during
   the rest months.
 - **Once a year.** A range of months, such as March to April or November to February. If the
-  range ends without a Done, the task shows *Missed this year*.
+  range ends without a Done, the task shows *Missed this year*. A Done or skip up to 60 days
+  before the range starts already counts for it, but not one from inside the previous range.
 - **Reading.** Due when a sensor or the forecast is below or above a value, see
   [Reading tasks](#reading-tasks).
 

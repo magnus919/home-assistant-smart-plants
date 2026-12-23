@@ -322,6 +322,42 @@ async def test_retire_writes_the_note_in_german(hass: HomeAssistant) -> None:
     assert record.care_events[-1].payload["text"] == "Archiviert"
 
 
+async def test_retire_and_restore_notes_carry_the_local_date(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    # Half past midnight in Berlin, still the day before in UTC.
+    freezer.move_to("2026-07-14T22:30:00+00:00")
+    entry = await _setup(hass)
+    manager = _manager(entry)
+    plant = await _plant(hass, entry)
+
+    record = await manager.async_archive_plant(
+        plant.id, expected_revision=plant.revision
+    )
+    await hass.async_block_till_done()
+    retired = record.care_events[-1]
+    assert retired.payload["text"] == "Retired"
+    assert retired.occurred_at == "2026-07-15T00:30:00+02:00"
+    assert retired.local_date == "2026-07-15"
+    # The record itself keeps its UTC timestamp.
+    assert record.archived_at == "2026-07-14T22:30:00Z"
+
+    freezer.move_to("2026-07-15T22:30:00+00:00")
+    restored = await manager.async_restore_plant(
+        plant.id,
+        expected_revision=record.revision,
+        name="Basil",
+        include_sources_in_use=False,
+        expected_name_taken=False,
+        expected_sources_in_use=[],
+    )
+    note = restored.care_events[-1]
+    assert note.payload["text"] == "Restored"
+    assert note.occurred_at == "2026-07-16T00:30:00+02:00"
+    assert note.local_date == "2026-07-16"
+
+
 async def test_a_new_plant_gets_the_clean_entity_ids_and_the_sensor(
     hass: HomeAssistant,
 ) -> None:

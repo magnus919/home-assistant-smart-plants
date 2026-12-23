@@ -806,13 +806,13 @@ def _plant_of(*events: CareEvent) -> PlantRecord:
 
 
 def _log_watering(
-    plant: PlantRecord, occurred_at: str
+    plant: PlantRecord, occurred_at: str, note: str | None = "Rain water"
 ) -> tuple[PlantRecord, CareEvent]:
     return manager_module._with_care_event(
         plant,
         kind="watering",
         occurred_at=occurred_at,
-        payload={"note": "Rain water"},
+        payload={"note": note},
         provenance="manual",
         task_id=None,
     )
@@ -881,6 +881,47 @@ def test_photos_of_the_new_entry_count_toward_the_limit() -> None:
 
     assert kept is plant
     assert event is logged
+
+
+def _noted(event: CareEvent, note: str) -> CareEvent:
+    return CareEvent.from_storage({**event.as_storage(), "payload": {"note": note}})
+
+
+def test_the_note_of_a_replaced_detected_watering_is_kept_with_its_photos() -> None:
+    detected = _noted(_detected(1, 0, (_photo(1),)), "Leaves drooping")
+    plant = _plant_of(detected, _detected(2, 10))
+
+    updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00", note=None)
+
+    assert updated.care_events == (event,)
+    assert event.payload["note"] == "Leaves drooping"
+    assert event.photos == (_photo(1),)
+    assert CareEvent.from_storage(event.as_storage()) == event
+
+
+def test_a_new_note_wins_over_the_notes_of_replaced_detected_waterings() -> None:
+    plant = _plant_of(
+        _noted(_detected(1, 0), "First"), _noted(_detected(2, 10), "Second")
+    )
+
+    updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00")
+
+    assert updated.care_events == (event,)
+    assert event.payload["note"] == "Rain water"
+
+
+def test_a_second_detected_note_is_not_dropped() -> None:
+    first = _noted(_detected(1, 0), "First")
+    second = _noted(_detected(2, 10, (_photo(1),)), "Second")
+
+    updated, event = _log_watering(
+        _plant_of(first, second), "2025-01-02T10:30:00+00:00", note=None
+    )
+
+    # An entry holds one note, so the second detected watering stays whole.
+    assert updated.care_events == (second, event)
+    assert event.payload["note"] == "First"
+    assert event.photos == ()
 
 
 def test_a_detected_watering_outside_the_quiet_time_keeps_its_photos() -> None:

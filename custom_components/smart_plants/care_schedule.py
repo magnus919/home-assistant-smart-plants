@@ -16,9 +16,10 @@ Three schedule kinds exist, read by attribute name:
 * ``yearly`` -- due once a year inside a window from the first day of
   ``start_month`` to the last day of ``end_month``. The window may wrap
   across New Year (for example November to February). A Done or Skip from
-  up to 60 days before the window opens counts for that window. Yearly
-  tasks are never overdue: a window that closes without a Done or Skip is
-  ``missed`` until the next window opens.
+  up to 60 days before the window opens counts for that window, unless it
+  lies inside the previous window. Yearly tasks are never overdue: a window
+  that closes without a Done or Skip is ``missed`` until the next window
+  opens.
 
 * ``reading`` -- due because of a sensor reading rather than a date; see
   :func:`reading_task_state`. Reading tasks do not use calendar dates, so
@@ -54,7 +55,8 @@ SCHEDULE_YEARLY: Final = "yearly"
 SCHEDULE_READING: Final = "reading"
 
 # How long before a yearly window opens a Done or Skip still counts for it,
-# so a task finished a little early is not reported as missing.
+# so a task finished a little early is not reported as missing. The lead never
+# reaches into the previous window.
 YEARLY_LEAD_DAYS: Final = 60
 
 _ONE_DAY: Final = timedelta(days=1)
@@ -212,12 +214,19 @@ def _interval_state(
 
 def _counting_status(
     window: tuple[date, date],
+    previous_end: date,
     done_on: date | None,
     skipped_on: date | None,
 ) -> Literal["done", "skipped"] | None:
-    """Return how a yearly window instance was handled, if at all."""
+    """
+    Return how a yearly window instance was handled, if at all.
+
+    ``previous_end`` is the last day of the instance before ``window``. A
+    Done or Skip up to that day belongs to the earlier instance, so with a
+    short gap between two instances the lead time starts after it.
+    """
     start, end = window
-    earliest = start - timedelta(days=YEARLY_LEAD_DAYS)
+    earliest = max(start - timedelta(days=YEARLY_LEAD_DAYS), previous_end + _ONE_DAY)
     candidates: tuple[tuple[date | None, Literal["done", "skipped"]], ...] = (
         (done_on, "done"),
         (skipped_on, "skipped"),
@@ -244,9 +253,10 @@ def _yearly_state(
     start_month = schedule.start_month
     end_month = schedule.end_month
     start, end = _current_or_next_window(start_month, end_month, today)
+    previous = _previous_window(start_month, end_month, start)
 
     if start <= today:
-        handled = _counting_status((start, end), done_on, skipped_on)
+        handled = _counting_status((start, end), previous[1], done_on, skipped_on)
         if handled is None:
             return TaskState(
                 status="due", is_due=True, next_due=start, days=None, window_end=end
@@ -261,7 +271,7 @@ def _yearly_state(
         )
 
     # A Done or Skip shortly before the window opens already handles it.
-    upcoming = _counting_status((start, end), done_on, skipped_on)
+    upcoming = _counting_status((start, end), previous[1], done_on, skipped_on)
     if upcoming is not None:
         next_start, _ = _month_window(start_month, end_month, start.year + 1)
         return TaskState(
@@ -272,10 +282,10 @@ def _yearly_state(
             window_end=end,
         )
 
-    previous = _previous_window(start_month, end_month, start)
+    _, before_previous_end = _previous_window(start_month, end_month, previous[0])
     if (
         created_on <= previous[1]
-        and _counting_status(previous, done_on, skipped_on) is None
+        and _counting_status(previous, before_previous_end, done_on, skipped_on) is None
     ):
         return TaskState(
             status="missed", is_due=False, next_due=start, days=None, window_end=end

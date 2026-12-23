@@ -3152,7 +3152,7 @@ class SmartPlantsManager:
             noted, _ = _with_care_event(
                 current,
                 kind="note",
-                occurred_at=now,
+                occurred_at=_local_iso(now),
                 payload={
                     "text": _lifecycle_note(self._hass.config.language, "retired")
                 },
@@ -3316,7 +3316,7 @@ class SmartPlantsManager:
                     plant,
                     _build_care_event(
                         kind="note",
-                        occurred_at=now,
+                        occurred_at=_local_iso(now),
                         payload={
                             "text": _lifecycle_note(
                                 self._hass.config.language, "restored"
@@ -5175,6 +5175,16 @@ def _local_today() -> str:
     return dt_util.now().date().isoformat()
 
 
+def _local_iso(timestamp: str) -> str:
+    """
+    Return a UTC timestamp in the Home Assistant time zone.
+
+    A care entry's local date comes from the offset of its time, so entries
+    Smart Plants writes itself need local time to land on the right day.
+    """
+    return dt_util.as_local(parse_utc_timestamp(timestamp, "timestamp")).isoformat()
+
+
 def _require_care_task(plant: PlantRecord, task_id: object) -> CareTask:
     task = plant.care_task(task_id) if isinstance(task_id, str) else None
     if task is None:
@@ -5356,6 +5366,10 @@ def _without_detected_watering(
     A watering logged within the detector's quiet time of one Smart Plants
     detected is the same watering, so the logged ``event``, with its time
     and note, takes the detected one's place instead of adding a second.
+    A note the user added to the detected watering moves to ``event`` when
+    that has none of its own; otherwise the note of ``event`` wins. An entry
+    holds one note, so when a second detected watering has one too, that
+    watering stays as it is.
     The photos of a replaced detected watering move to ``event``, in their
     order, and the event is returned with them. Photo files and metadata
     belong to the plant and the photo id, not to the entry, so they stay
@@ -5366,6 +5380,7 @@ def _without_detected_watering(
     if when is None:
         return current, event
     photos = list(event.photos)
+    moved_note: str | None = None
     kept: list[CareEvent] = []
     for existing in current.care_events:
         if (
@@ -5376,12 +5391,16 @@ def _without_detected_watering(
             # Photos added to a detected watering move to the logged one;
             # an entry whose photos do not all fit there keeps them.
             and len(photos) + len(existing.photos) <= CARE_PHOTO_MAX_PER_ENTRY
+            and (event.note or not existing.note or moved_note is None)
         ):
             photos.extend(existing.photos)
+            moved_note = moved_note or existing.note
             continue
         kept.append(existing)
     if len(kept) == len(current.care_events):
         return current, event
+    if moved_note is not None and event.note is None:
+        event = replace(event, payload={**event.payload, "note": moved_note})
     if len(photos) != len(event.photos):
         event = _care_event_with_photos(event, tuple(photos))
     return replace(current, care_events=tuple(kept)), event

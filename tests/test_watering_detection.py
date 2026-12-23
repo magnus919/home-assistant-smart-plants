@@ -506,6 +506,42 @@ async def test_a_watering_logged_soon_after_replaces_the_detected_one(
     ]
 
 
+@pytest.mark.parametrize(
+    ("new_note", "expected"),
+    [(None, "Leaves drooping"), ("Rain water", "Rain water")],
+)
+async def test_a_note_on_the_detected_watering_is_kept_without_a_new_one(
+    hass: HomeAssistant, freezer: Any, new_note: str | None, expected: str
+) -> None:
+    freezer.move_to(T0)
+    manager = await _setup(hass)
+    plant = await _plant(manager, hass)
+    await _water(hass, freezer, T0)
+    (detected,) = _waterings(manager, plant.id)
+    await manager.async_edit_care_event(
+        plant.id,
+        expected_revision=manager.snapshot.plants[plant.id].revision,
+        event_id=detected.id,
+        kind="watering",
+        occurred_at=detected.occurred_at,
+        payload={"note": "Leaves drooping"},
+    )
+
+    logged_at = T0 + timedelta(minutes=30)
+    freezer.move_to(logged_at)
+    _, returned = await manager.async_add_watering(
+        plant.id,
+        expected_revision=None,
+        occurred_at=logged_at.isoformat(),
+        note=new_note,
+    )
+
+    (event,) = _waterings(manager, plant.id)
+    assert event == returned
+    assert event.provenance == "manual"
+    assert event.payload["note"] == expected
+
+
 async def test_the_log_care_action_replaces_the_detected_watering(
     hass: HomeAssistant, freezer: Any
 ) -> None:
