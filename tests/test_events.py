@@ -25,6 +25,14 @@ async def _loaded_manager(hass: HomeAssistant) -> SmartPlantsManager:
     return manager
 
 
+async def _wait_for_name(manager: SmartPlantsManager, plant_id: str, name: str) -> None:
+    """Wait until a rename is committed; its event may still be queued."""
+    async with asyncio.timeout(5):
+        # A commit without its event signals nothing the test could wait for.
+        while manager.get_plant(plant_id).name != name:  # noqa: ASYNC110
+            await asyncio.sleep(0)
+
+
 class _Recorder:
     def __init__(self) -> None:
         self.events: list[PlantEvent] = []
@@ -404,9 +412,7 @@ async def test_cancelled_wait_for_an_earlier_event_still_delivers(
     waiting = asyncio.create_task(
         manager.async_apply_plant_changes([(plant.id, _rename("Aloe 3"))])
     )
-    for _ in range(5):
-        await asyncio.sleep(0)
-    assert manager.get_plant(plant.id).name == "Aloe 3"
+    await _wait_for_name(manager, plant.id, "Aloe 3")
     waiting.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiting
@@ -576,10 +582,8 @@ async def test_late_writer_started_by_a_subscriber_waits_its_turn(
     )
     await entered.wait()
     go.set()
-    for _ in range(10):
-        await asyncio.sleep(0)
     # Committed, but queued behind the event that is still being delivered.
-    assert manager.get_plant(aloe.id).name == "Aloe 2"
+    await _wait_for_name(manager, aloe.id, "Aloe 2")
     assert delivered == []
     release.set()
     async with asyncio.timeout(5):

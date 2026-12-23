@@ -767,12 +767,14 @@ async def test_overview_sorts_reading_tasks(hass: HomeAssistant) -> None:
     from custom_components.smart_plants.overview import plant_overview  # noqa: PLC0415
 
     entry, manager, plant_id = await _plant(hass, temperature=3)
+    # Half a year away, so the yearly task is never due while the test runs.
+    month = (dt_util.now().month + 5) % 12 + 1
     dated = await _create(
         hass,
         manager,
         plant_id,
         task_type="repot",
-        schedule={"kind": "yearly", "start_month": 1, "end_month": 1},
+        schedule={"kind": "yearly", "start_month": month, "end_month": month},
     )
     watching = await _create(
         hass,

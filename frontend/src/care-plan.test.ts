@@ -836,6 +836,7 @@ describe("reading task wording", () => {
 });
 
 describe("reading tasks in the panel", () => {
+  afterEach(() => { vi.useRealTimers(); });
   const plant = (changes: Partial<PlantRecord> = {}) => plantWith({ roles: { ...sample.roles!, temperature: temperatureRole }, ...changes });
   const temperatureReading: Partial<PlantOverview> = { roles: { ...overviewFor(sample).roles, temperature: { value: 9, unit: "°C", state: "ok", range: { min: 10, target: null, max: 30 }, clear: { min: null, max: null }, last_reported: "2026-10-19T08:00:00+00:00", sources: ["sensor.mock_balcony_temperature"] } } };
   const open = async (backend: ReturnType<typeof careBackend>) => { backend.h.hass.states = { ...states }; return openCare(backend); };
@@ -909,6 +910,8 @@ describe("reading tasks in the panel", () => {
   });
 
   it("shows a reading task without Skip and without a next due sensor", async () => {
+    // Dates in a past year are shown with the year, so the test needs a fixed today.
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-10-19T10:00:00Z"));
     const backend = careBackend(plant({ species: withMinimum(5), care_tasks: [{ ...winter, last_done_at: "2026-10-12T08:00:00Z" }] }), () => [reading({ status: "waiting", reading: 3 })], [], temperatureReading);
     const el = await open(backend);
     expect(carePlan(el).textContent).toContain("Below 5 °C · Temperature");
