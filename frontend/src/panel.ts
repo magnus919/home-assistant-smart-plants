@@ -188,6 +188,8 @@ interface Conflict { before: PlantRecord; after: PlantRecord; changes: string[] 
 // A note that is created together with its first photo.
 interface PhotoNote { occurredAt: string; text: string }
 const NEW_NOTE = "new-note";
+// A stored time as the care form's time field shows it: local, to the minute.
+const dateTimeInput = (stored: string): string => { const when = new Date(stored); return new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 // How long Discard waits for the server to say whether a note was stored.
 const DISCARD_LOOKUP_MS = 30_000;
 // How long the thumbnails of an entry just saved with photos may sprout in:
@@ -731,9 +733,9 @@ export class SmartPlantsPanel extends LitElement {
       this._thumbnailAborts.clear(); this._thumbnailWanted.clear();
       return;
     }
-    const hass = this.hass; const token = hass.auth?.accessToken ?? "";
+    const hass = this.hass;
     const images = new Map(this._plants.filter(p => p.image).map(p => [p.id, p.image!.id]));
-    const keyOf = (id: string, imageId: string) => `${token}:${id}:${imageId}`;
+    const keyOf = (id: string, imageId: string) => `${id}:${imageId}`;
     for (const id of Object.keys(this._thumbnailKeys)) {
       const imageId = images.get(id);
       if (imageId !== undefined && this._thumbnailKeys[id] === keyOf(id, imageId)) continue;
@@ -748,7 +750,7 @@ export class SmartPlantsPanel extends LitElement {
     for (const [id, imageId] of images) {
       const key = keyOf(id, imageId);
       if (!this._thumbnailWanted.has(id) || this._thumbnailKeys[id] === key) continue;
-      // Already loaded: a new access token doesn't download the same photo again.
+      // Already loaded: the same photo isn't downloaded again.
       if (this._thumbnails[id]?.imageId === imageId) { this._thumbnailKeys[id] = key; continue; }
       // A failed photo waits for its retry instead of being fetched on every poll.
       const retry = this._thumbnailRetries.get(id);
@@ -776,11 +778,12 @@ export class SmartPlantsPanel extends LitElement {
     this._imageLoading = false; this._imageError = null;
   }
   // The plant page photo comes ahead of the card photos still waiting. Its key
-  // leaves out the revision: a save that keeps the photo doesn't load it again.
+  // leaves out the revision and the access token, which the request itself may
+  // refresh: neither loads the same photo again.
   private _syncImage(): void {
     if (this._blocked || this.hass?.user?.is_admin === false) { this._clearImage(); return; }
     const plant = this._view.kind === "detail" ? this._plantById(this._view.plantId) : undefined;
-    const key = this.hass && plant?.image ? `${this.hass.auth?.accessToken ?? ""}:${plant.id}:${plant.image.id}` : null;
+    const key = this.hass && plant?.image ? `${plant.id}:${plant.image.id}` : null;
     if (key === this._imageKey || !this.isConnected) return;
     this._clearImage(this._image !== null && this._imageFor === plant?.image?.id); this._imageKey = key;
     if (!key || !this.hass || !plant?.image) return;
@@ -1251,8 +1254,7 @@ export class SmartPlantsPanel extends LitElement {
   }
   private _editCare(event: CareEvent): void {
     this._careEditingId = event.id; this._careKind = event.kind; this._careNote = typeof event.payload.note === "string" ? event.payload.note : "";
-    const occurred = new Date(event.occurred_at);
-    this._careDate = new Date(occurred.getTime() - occurred.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    this._careDate = dateTimeInput(event.occurred_at);
     const p = event.payload;
     this._careFields = Object.fromEntries(Object.entries(p).map(([key, value]) => [key, value === null || value === undefined ? "" : String(value)]));
     this._careError = ""; this._formGen++;
@@ -1912,7 +1914,9 @@ export class SmartPlantsPanel extends LitElement {
     if ((CARE_DETAIL_FIELDS[this._careKind] ?? []).some(key => !withinChars(fields[key] ?? "", 120))) { this._careError = this._l.t("care.error_details_length"); return; }
     const offset = -date.getTimezoneOffset();
     const suffix = `${offset < 0 ? "-" : "+"}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, "0")}:${String(Math.abs(offset) % 60).padStart(2, "0")}`;
-    const occurredAt = `${this._careDate}:00${suffix}`; const hass = this.hass; this._careError = "";
+    // An entry whose time field wasn't edited keeps its stored time, with its
+    // seconds and time zone.
+    const occurredAt = edited && this._careDate === dateTimeInput(edited.occurred_at) ? edited.occurred_at : `${this._careDate}:00${suffix}`; const hass = this.hass; this._careError = "";
     const taskId = this._careTaskId; const kind = this._careKind;
     const title = taskId ? this._eventTitle(plant, { kind: "task", task_id: taskId }) : this._eventTitle(plant, { kind, task_id: edited?.task_id ?? null });
     // "Upload anyway" for a note that couldn't be created holds for its

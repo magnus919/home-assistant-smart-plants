@@ -290,6 +290,10 @@ export interface RoleMetadata {
 export interface HomeAssistantLike {
   auth?: {
     accessToken?: string;
+    // Whether the token's time is over, and how to get a new one, which then
+    // replaces `accessToken`.
+    expired?: boolean;
+    refreshAccessToken?(): Promise<unknown>;
   };
   connection: {
     sendMessagePromise<T = unknown>(msg: Record<string, unknown>): Promise<T>;

@@ -495,21 +495,13 @@ export const api = {
     size?: PhotoSize,
   ): Promise<Blob> {
     const url = `/api/smart_plants/plants/${encodeURIComponent(plantId)}/image?v=${encodeURIComponent(imageId)}${size ? `&size=${size}` : ""}`;
-    const headers: Record<string, string> = {};
-    if (hass.auth?.accessToken) {
-      headers["Authorization"] = `Bearer ${hass.auth.accessToken}`;
-    }
     let response: Response;
-    const init: RequestInit = {
-        method: "GET",
-        headers,
-        credentials: "same-origin",
-    };
+    const init: PhotoRequest = { method: "GET" };
     if (signal) {
       init.signal = signal;
     }
     try {
-      response = await fetch(url, init);
+      response = await fetchWithToken(hass, url, init);
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") {
         throw err;
@@ -536,10 +528,10 @@ export const api = {
     size: CarePhotoSize,
     signal?: AbortSignal,
   ): Promise<Blob> {
-    const init: RequestInit = { method: "GET", headers: authHeaders(hass), credentials: "same-origin" };
+    const init: PhotoRequest = { method: "GET" };
     if (signal) init.signal = signal;
     let response: Response;
-    try { response = await fetch(`${carePhotosPath(plantId, eventId)}/${encodeURIComponent(photoId)}?size=${size}&v=${encodeURIComponent(version)}`, init); }
+    try { response = await fetchWithToken(hass, `${carePhotosPath(plantId, eventId)}/${encodeURIComponent(photoId)}?size=${size}&v=${encodeURIComponent(version)}`, init); }
     catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
       throw new ApiError("unknown_error", "Photo request failed. Retry when connected.");
@@ -599,10 +591,10 @@ export const api = {
   // anything: the note, or not_found.
   async findPhotoNote(hass: HomeAssistantLike, plantId: string, photoKey: string, signal?: AbortSignal): Promise<CarePhotoResult> {
     let response: Response;
-    const init: RequestInit = { method: "POST", headers: authHeaders(hass), credentials: "same-origin" };
+    const init: PhotoRequest = { method: "POST" };
     if (signal) init.signal = signal;
     try {
-      response = await fetch(`/api/smart_plants/plants/${encodeURIComponent(plantId)}/care/photos?photo_key=${photoKey}&replay_only=1`, init);
+      response = await fetchWithToken(hass, `/api/smart_plants/plants/${encodeURIComponent(plantId)}/care/photos?photo_key=${photoKey}&replay_only=1`, init);
     } catch { throw new ApiError("unknown_error", "Photo request failed. Retry when connected."); }
     const result = carePhotoReply(response.status, await response.text(), plantId, null);
     if (result.event.kind !== "note") throw new ApiError("invalid_response", "The photo response is incompatible. Refresh before retrying.");
@@ -612,7 +604,7 @@ export const api = {
   async deleteCarePhoto(hass: HomeAssistantLike, plantId: string, eventId: string, photoId: string, expectedRevision: number): Promise<CarePhotoResult> {
     let response: Response;
     try {
-      response = await fetch(`${carePhotosPath(plantId, eventId)}/${encodeURIComponent(photoId)}?expected_revision=${expectedRevision}`, { method: "DELETE", headers: authHeaders(hass), credentials: "same-origin" });
+      response = await fetchWithToken(hass, `${carePhotosPath(plantId, eventId)}/${encodeURIComponent(photoId)}?expected_revision=${expectedRevision}`, { method: "DELETE" });
     } catch { throw new ApiError("unknown_error", "Photo request failed. Retry when connected."); }
     return carePhotoReply(response.status, await response.text(), plantId, eventId);
   },
@@ -701,45 +693,100 @@ function authHeaders(hass: HomeAssistantLike): Record<string, string> {
   return hass.auth?.accessToken ? { Authorization: `Bearer ${hass.auth.accessToken}` } : {};
 }
 
+// Gets a new access token in place of `used`; false when there is none. Photos
+// load side by side, so requests that need one at the same time share it.
+const refreshes = new WeakMap<object, Promise<boolean>>();
+function refreshToken(hass: HomeAssistantLike, used: string | undefined): Promise<boolean> {
+  const auth = hass.auth;
+  if (!auth?.refreshAccessToken) return Promise.resolve(false);
+  if (auth.accessToken !== used) return Promise.resolve(true);
+  let refresh = refreshes.get(auth);
+  if (!refresh) {
+    refresh = auth.refreshAccessToken().then(() => true, () => false).finally(() => refreshes.delete(auth));
+    refreshes.set(auth, refresh);
+  }
+  return refresh;
+}
+function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(new DOMException("The request was cancelled.", "AbortError"));
+    if (signal.aborted) { stop(); return; }
+    signal.addEventListener("abort", stop, { once: true });
+    void promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+// Like fetch, signed in. A token that ran out, as in a tab left open for long,
+// is refreshed first. After a 401 the request is sent once more with a new
+// token: a request refused that way changed nothing, so repeating it is safe.
+interface PhotoRequest { method: string; headers?: Record<string, string>; body?: BodyInit; signal?: AbortSignal }
+async function fetchWithToken(hass: HomeAssistantLike, url: string, init: PhotoRequest): Promise<Response> {
+  if (hass.auth?.expired) await unlessAborted(refreshToken(hass, hass.auth.accessToken), init.signal);
+  const used = hass.auth?.accessToken;
+  const request = () => fetch(url, { ...init, headers: { ...init.headers, ...authHeaders(hass) }, credentials: "same-origin" });
+  const response = await request();
+  if (response.status !== 401 || !await unlessAborted(refreshToken(hass, used), init.signal)) return response;
+  return request();
+}
+
 // Sends an upload with XMLHttpRequest, which reports its progress as a
 // fraction, gives up after `timeoutMs` without progress or answer, and stops
-// when `signal` aborts. A FormData body sets its own content type.
+// when `signal` aborts. A FormData body sets its own content type. The access
+// token is refreshed as in fetchWithToken; a repeat starts its progress again.
 function uploadWithProgress(hass: HomeAssistantLike, url: string, body: Blob | FormData, contentType: string | null, options: CarePhotoUploadOptions, parse: (status: number, text: string) => CarePhotoResult): Promise<CarePhotoResult> {
   const timeoutMs = options.timeoutMs ?? CARE_PHOTO_UPLOAD_TIMEOUT_MS;
   return new Promise<CarePhotoResult>((resolve, reject) => {
     const XHR = globalThis.XMLHttpRequest;
-    const request = new XHR();
+    let request: XMLHttpRequest | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let done = false;
+    let done = false; let sent = false; let repeated = false;
     const finish = (action: () => void) => {
       if (done) return;
       done = true; clearTimeout(timer); options.signal?.removeEventListener("abort", onAbort);
       action();
     };
-    let sent = false;
     const arm = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => finish(() => { request.abort(); reject(new ApiError("upload_timeout", "The upload timed out.", { sent })); }), sent ? options.responseTimeoutMs ?? CARE_PHOTO_RESPONSE_TIMEOUT_MS : timeoutMs);
+      if (done) return;
+      timer = setTimeout(() => finish(() => { request?.abort(); reject(new ApiError("upload_timeout", "The upload timed out.", { sent })); }), sent ? options.responseTimeoutMs ?? CARE_PHOTO_RESPONSE_TIMEOUT_MS : timeoutMs);
     };
-    const onAbort = () => finish(() => { request.abort(); reject(new DOMException("The upload was cancelled.", "AbortError")); });
+    const onAbort = () => finish(() => { request?.abort(); reject(new DOMException("The upload was cancelled.", "AbortError")); });
+    const start = () => {
+      const current = new XHR(); request = current; sent = false;
+      const used = hass.auth?.accessToken;
+      const answer = () => finish(() => {
+        try { resolve(parse(current.status, current.responseText)); }
+        catch (err) { reject(err); }
+      });
+      current.open("POST", url);
+      for (const [name, value] of Object.entries(authHeaders(hass))) current.setRequestHeader(name, value);
+      if (contentType) current.setRequestHeader("Content-Type", contentType);
+      current.upload.onprogress = (event: ProgressEvent) => {
+        if (request !== current) return;
+        if (event.lengthComputable && event.total > 0 && event.loaded >= event.total) sent = true;
+        arm();
+        if (event.lengthComputable && event.total > 0) options.onProgress?.(Math.min(1, event.loaded / event.total));
+      };
+      current.upload.onload = () => { if (request !== current) return; sent = true; arm(); };
+      current.onerror = () => { if (request === current) finish(() => reject(new ApiError("unknown_error", "Photo upload failed. Retry when connected."))); };
+      current.onload = () => {
+        if (current.status !== 401 || repeated) { answer(); return; }
+        repeated = true; request = undefined; sent = false; arm();
+        void refreshToken(hass, used).then(fresh => {
+          if (done) return;
+          if (!fresh) { answer(); return; }
+          options.onProgress?.(0); start();
+        });
+      };
+      arm();
+      current.send(body);
+    };
     if (options.signal?.aborted) { reject(new DOMException("The upload was cancelled.", "AbortError")); return; }
     options.signal?.addEventListener("abort", onAbort, { once: true });
-    request.open("POST", url);
-    for (const [name, value] of Object.entries(authHeaders(hass))) request.setRequestHeader(name, value);
-    if (contentType) request.setRequestHeader("Content-Type", contentType);
-    request.upload.onprogress = (event: ProgressEvent) => {
-      if (event.lengthComputable && event.total > 0 && event.loaded >= event.total) sent = true;
-      arm();
-      if (event.lengthComputable && event.total > 0) options.onProgress?.(Math.min(1, event.loaded / event.total));
-    };
-    request.upload.onload = () => { sent = true; arm(); };
-    request.onerror = () => finish(() => reject(new ApiError("unknown_error", "Photo upload failed. Retry when connected.")));
-    request.onload = () => finish(() => {
-      try { resolve(parse(request.status, request.responseText)); }
-      catch (err) { reject(err); }
-    });
+    if (!hass.auth?.expired) { start(); return; }
     arm();
-    request.send(body);
+    void refreshToken(hass, hass.auth.accessToken).then(() => { if (!done) start(); });
   });
 }
 
@@ -813,23 +860,13 @@ async function sendHttp<T>(
   if (args.contentType) {
     headers["Content-Type"] = args.contentType;
   }
-  // HA hands the panel an ``auth`` object with ``accessToken`` on the
-  // frontend since 2022; fall back to same-origin cookie auth when
-  // absent (tests / older shells).
-  if (hass.auth?.accessToken) {
-    headers["Authorization"] = `Bearer ${hass.auth.accessToken}`;
-  }
-  const init: RequestInit = {
-    method: args.method,
-    headers,
-    credentials: "same-origin",
-  };
+  const init: PhotoRequest = { method: args.method, headers };
   if (args.body !== undefined) {
     init.body = args.body;
   }
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetchWithToken(hass, url, init);
   } catch {
     throw new ApiError("unknown_error", "Image request failed. Retry when connected.");
   }
