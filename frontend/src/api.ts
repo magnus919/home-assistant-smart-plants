@@ -281,7 +281,7 @@ export const api = {
     plantId: string,
     expectedRevision: number,
     role: string,
-    values: Record<string, number | null>,
+    values: Record<string, number | null> | { expected_state: string | null } | { log_refills: boolean },
   ): Promise<PlantRecord> {
     const result = await send<{ plant: PlantRecord }>(hass, {
       type: "smart_plants/roles/set_threshold_overrides",

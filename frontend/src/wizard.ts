@@ -339,6 +339,7 @@ export class SmartPlantsWizard extends LitElement {
   private valueText(id: string): string {
     const s = this.stateOf(id);
     if (!s || ["unknown", "unavailable", ""].includes(s.state)) return this.l.t("wizard.sensor_unavailable");
+    if (id.startsWith("binary_sensor.")) return this.l.t(s.state === "on" ? "water.wet" : "water.dry");
     const unit = typeof s.attributes.unit_of_measurement === "string" ? s.attributes.unit_of_measurement : "";
     const value = Number(s.state);
     return Number.isFinite(value) ? formatValue(this.l, value, unit) : s.state;
@@ -346,6 +347,7 @@ export class SmartPlantsWizard extends LitElement {
   // Whether a sensor state can feed a role: its device class and unit match
   // what the role's evaluator accepts. The plant's own computed sensors never do.
   private fits(role: ReadingRole, s: HAState): boolean {
+    if (role === "water_presence") return s.entity_id.startsWith("binary_sensor.") && s.attributes.device_class === "moisture" && this.entityById.get(s.entity_id)?.platform !== "smart_plants";
     if (!s.entity_id.startsWith("sensor.") || this.entityById.get(s.entity_id)?.platform === "smart_plants") return false;
     const deviceClass = s.attributes.device_class; const unit = s.attributes.unit_of_measurement;
     if (role === "moisture") return deviceClass === "moisture";
@@ -563,7 +565,7 @@ export class SmartPlantsWizard extends LitElement {
   private sensorPicker(role: ReadingRole, label: string) {
     const l = this.l; const exclude = this.assignedIds;
     if (isDefined("ha-entity-picker") && this.hass) {
-      return html`<ha-entity-picker .hass=${this.hass} .label=${label} .placeholder=${l.t("wizard.search_sensors")} .value=${""} .includeDomains=${["sensor"]} .excludeEntities=${exclude}
+      return html`<ha-entity-picker .hass=${this.hass} .label=${label} .placeholder=${l.t("wizard.search_sensors")} .value=${""} .includeDomains=${[role === "water_presence" ? "binary_sensor" : "sensor"]} .excludeEntities=${exclude}
         .entityFilter=${(s: HAState) => this.fits(role, s)} @value-changed=${(e: CustomEvent<{ value?: string }>) => { if (e.detail.value) this.assign(role, e.detail.value); }}></ha-entity-picker>`;
     }
     const candidates = Object.values(this.states).filter(s => !exclude.includes(s.entity_id) && this.fits(role, s))

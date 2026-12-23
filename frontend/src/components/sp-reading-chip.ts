@@ -27,6 +27,7 @@ export class SpReadingChip extends LitElement {
 
   @property() public role: ReadingRole = "temperature";
   @property({ type: Number }) public value: number | null = null;
+  @property({ attribute: false }) public waterState?: "wet" | "dry";
   @property() public unit = "";
   @property({ reflect: true }) public state: ReadingState = "ok";
   @property({ attribute: false }) public range: TargetRange | null = null;
@@ -39,7 +40,7 @@ export class SpReadingChip extends LitElement {
     const outside = (this.state === "low" || this.state === "high") && rangeText;
     return html`<span class="chip" part="chip" title=${rangeText ? `${name}: ${rangeText}` : name}>
       <ha-icon aria-hidden="true" .icon=${meta.icon}></ha-icon><span class="sr-only">${name}</span>
-      ${this.value === null ? l.t("reading.no_value") : formatValue(l, this.value, this.unit)}
+      ${this.waterState ? l.t(`water.${this.waterState}`) : this.value === null ? l.t("reading.no_value") : formatValue(l, this.value, this.unit)}
       ${outside ? html`<span class="sr-only">, ${l.t("reading.outside_target", { range: rangeText })}</span>` : nothing}
       ${this.state === "stale" ? html`<span class="sr-only">, ${l.t("reading.not_updating")}</span>` : nothing}
     </span>`;

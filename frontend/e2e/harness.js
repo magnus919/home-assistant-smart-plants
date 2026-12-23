@@ -22,7 +22,7 @@ const moisture = () => ({ sources: [], primary_entity_id: null, aggregation: "pr
 // which fills each unconfigured source role with its registered default. These
 // defaults are a copy of tests/fixtures/plant_view_role_defaults.json (asserted
 // against the backend in pytest and against this copy in panel.spec.ts).
-const roleDefaults = {"temperature":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null},"species_defaults":{}},"humidity":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"dry_threshold_percent":null,"dry_clear_percent":null,"damp_threshold_percent":null,"damp_clear_percent":null},"species_defaults":{}},"illuminance":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"target_lux":null,"clear_lux":null}},"battery":{"sources":[],"primary_entity_id":null,"aggregation":"min","stale_after_seconds":604800,"stress_threshold_overrides":{"threshold_percent":null,"clear_percent":null}},"conductivity":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"low_threshold_micro_siemens_per_cm":null,"low_clear_micro_siemens_per_cm":null,"high_threshold_micro_siemens_per_cm":null,"high_clear_micro_siemens_per_cm":null}},"soil_temperature":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null}},"co2":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"threshold_ppm":null,"clear_ppm":null}}};
+const roleDefaults = {"water_presence":{"sources":[],"expected_state":null,"log_refills":false},"temperature":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null},"species_defaults":{}},"humidity":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"dry_threshold_percent":null,"dry_clear_percent":null,"damp_threshold_percent":null,"damp_clear_percent":null},"species_defaults":{}},"illuminance":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"target_lux":null,"clear_lux":null}},"battery":{"sources":[],"primary_entity_id":null,"aggregation":"min","stale_after_seconds":604800,"stress_threshold_overrides":{"threshold_percent":null,"clear_percent":null}},"conductivity":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"low_threshold_micro_siemens_per_cm":null,"low_clear_micro_siemens_per_cm":null,"high_threshold_micro_siemens_per_cm":null,"high_clear_micro_siemens_per_cm":null}},"soil_temperature":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null}},"co2":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"threshold_ppm":null,"clear_ppm":null}}};
 const roleConfig = (p, role) => copy(p.roles[role] ?? roleDefaults[role]);
 const view = p => ({ ...copy(p), roles: { ...copy(roleDefaults), ...copy(p.roles) } });
 const viewResult = result => {
@@ -194,6 +194,7 @@ function sourceValue(p, source) {
   if (source.forecast) return state.forecast && state.states.some(s => s.entity_id === source.forecast.entity_id) ? state.forecast[source.forecast.reading] : null;
   const entityId = source.role ? p.roles[source.role]?.sources?.[0]?.entity_id : source.entity_id;
   const raw = state.states.find(s => s.entity_id === entityId)?.state;
+  if (source.role === "water_presence") return raw === "on" ? "wet" : raw === "off" ? "dry" : null;
   const value = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
   return Number.isFinite(value) ? value : null;
 }
@@ -206,8 +207,8 @@ function readingStateOf(p, task, base) {
   const until = forecast && reading !== null ? new Date(Date.now() + (state.forecast.hours ?? forecast.hours) * 3600000).toISOString() : null;
   const extra = { next_due: null, days: null, reading, unit, due_since: null, due_at: null, forecast: forecast?.reading ?? null, forecast_until: until };
   if (reading === null) return { ...base, ...extra, status: "no_reading", is_due: false };
-  const dueSide = condition === "below" ? reading < value : reading > value;
-  const safe = condition === "below" ? reading > (reset ?? value) : reading < (reset ?? value);
+  const dueSide = typeof reading === "string" ? condition === `is_${reading}` : condition === "below" ? reading < value : reading > value;
+  const safe = typeof reading === "string" ? !dueSide : condition === "below" ? reading > (reset ?? value) : reading < (reset ?? value);
   if (task.last_done_at && !safe) return { ...base, ...extra, status: "waiting", is_due: false };
   if (dueSide) return { ...base, ...extra, status: "due", is_due: true, due_since: now };
   return { ...base, ...extra, status: "watching", is_due: false };
@@ -250,6 +251,8 @@ function winterOf(p) {
   return { active: reason !== null, reason, until: null, roles: Object.keys(p.winter_thresholds).sort() };
 }
 function overviewOf(p) {
+  const tray = p.roles.water_presence?.sources[0]?.entity_id;
+  const wet = state.states.find(s => s.entity_id === tray)?.state === "on";
   const winter = winterOf(p); const winterTemperature = winter?.active ? p.winter_thresholds.temperature : undefined;
   const e = p.lifecycle_state === "disabled" ? unavailable : state.evaluations[p.id] ?? unavailable;
   const sources = p.roles.moisture?.sources ?? [];
@@ -265,6 +268,8 @@ function overviewOf(p) {
     plant_id: p.id, revision: p.revision, lifecycle_state: p.lifecycle_state, status,
     problems: kind ? [{ role: "moisture", kind }] : [],
     roles: {
+      ...tray ? { water_presence: { value: null, water_state: wet ? "wet" : "dry", unit: null, state: "ok",
+        range: { min: null, target: null, max: null }, last_reported: now, sources: [tray] } } : {},
       ...sources.length ? { moisture: { value: e.computed_available ? e.computed_percent : null, unit: "%", state: e.needs_water ? "low" : e.too_wet ? "high" : e.sensor_stale ? "stale" : e.computed_available ? "ok" : "unavailable", range: { min: bound("min"), target: bound("target"), max: bound("max") }, clear: { min: bound("min") + 2, max: bound("max") - 2 }, last_reported: e.computed_available ? now : null, sources: sources.map(s => s.entity_id) } } : {},
       ...p.roles.temperature?.sources?.length ? { temperature: { value: sourceValue(p, { role: "temperature" }), unit: "°C", state: "ok",
         ...winterTemperature ? { range: { min: winterTemperature.cold_threshold_celsius, target: null, max: winterTemperature.hot_threshold_celsius }, clear: { min: winterTemperature.cold_clear_celsius, max: winterTemperature.hot_clear_celsius }, normal_range: { min: 10, target: null, max: 30 } }
@@ -283,6 +288,11 @@ const params = new URLSearchParams(location.search);
 // `?hold=type,type` holds the first reply of these message types until state.release(type).
 for (const key of params.get("hold")?.split(",").filter(Boolean) ?? []) state.holdNext[key] = true;
 if (params.has("seed") || params.has("diagnostics")) state.seed();
+if (params.has("tray")) {
+  const id = "binary_sensor.mock_tray";
+  state.plants[0].roles.water_presence = { sources: [{ entity_id: id, registry_id: null }], expected_state: null, log_refills: false };
+  state.states.push(sensor(id, params.get("tray"), { friendly_name: "Bog tray", device_class: "moisture" }));
+}
 if (params.has("diagnostics")) state.seedDiagnostics();
 if (params.has("history")) state.seedHistory();
 // Opt-in OpenPlantBook care texts for the first plant, shown as suggestions
@@ -607,6 +617,7 @@ async function respond(message) {
       return { plant: revise(p, { species: { provider: accepted.provider, snapshot: accepted.snapshot }, roles: { ...p.roles, moisture: { ...p.roles.moisture, threshold_defaults: defaults(true) } } }) };
     }
     case "smart_plants/roles/set_threshold_overrides":
+      if (message.role === "water_presence") return { plant: revise(p, { roles: { ...p.roles, water_presence: { ...p.roles.water_presence, ...message.values } } }) };
       return { plant: revise(p, { roles: { ...p.roles, [message.role]: { ...p.roles[message.role], stress_threshold_overrides: message.values } } }) };
     case "smart_plants/roles/set_sources": {
       const role = roleConfig(p, message.role);

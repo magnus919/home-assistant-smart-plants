@@ -40,7 +40,7 @@ export function compareStatus(a: PlantStatus, b: PlantStatus): number {
   return PLANT_STATUSES.indexOf(a) - PLANT_STATUSES.indexOf(b);
 }
 
-export const READING_ROLES = ["moisture", "temperature", "humidity", "illuminance", "conductivity", "soil_temperature", "co2", "battery"] as const;
+export const READING_ROLES = ["moisture", "temperature", "humidity", "illuminance", "conductivity", "soil_temperature", "co2", "battery", "water_presence"] as const;
 export type ReadingRole = typeof READING_ROLES[number];
 export type ReadingState = "ok" | "low" | "high" | "stale" | "unavailable";
 
@@ -57,6 +57,7 @@ export const ROLE_META: Readonly<Record<ReadingRole, RoleMeta>> = {
   conductivity: { icon: "mdi:flash", label: "reading.conductivity" },
   soil_temperature: { icon: "mdi:thermometer-lines", label: "reading.soil_temperature" },
   co2: { icon: "mdi:molecule-co2", label: "reading.co2" },
+  water_presence: { icon: "mdi:water-check", label: "reading.water_presence" },
   battery: { icon: "mdi:battery", label: "reading.battery" },
 };
 

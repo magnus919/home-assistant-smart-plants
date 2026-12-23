@@ -102,6 +102,15 @@ export function moistureEditor(l: Localizer, m: MoistureInput, defaults: typeof 
 // portion of moistureEditor but filters candidates and warns using the role's
 // own device_class / accepted units (spec). Threshold editing is separate.
 export function roleSourcesEditor(l: Localizer, spec: RoleSourceSpec, c: RoleSourceInput, entities: HAEntity[], states: Record<string, HAState>, all: boolean, setAll: (v: boolean) => void, change: (c: RoleSourceInput) => void, part: SourcesPart = "all") {
+  if (spec.role === "water_presence") {
+    const own = ownEntityIds(entities);
+    const options = Object.keys(states).filter(id => id.startsWith("binary_sensor.") && !own.has(id) && states[id]?.attributes.device_class === "moisture")
+      .sort().map(id => ({ value: id, label: sourceOptionLabel(id, states) }));
+    return selectField(l, l.t("reading.water_presence"), c.sources[0]?.entity_id ?? "", [{ value: "", label: "—" }, ...options], id => {
+      const source = { entity_id: id, registry_id: entities.find(e => e.entity_id === id)?.id ?? null };
+      change({ ...c, sources: id ? [source] : [], primary_entity_id: id || null });
+    });
+  }
   const patch = (part: Partial<RoleSourceInput>) => change({ ...c, ...part });
   const candidates = sourceCandidates(entities, states, id => all || (states[id]?.attributes.device_class === spec.deviceClass && typeof states[id]?.attributes.unit_of_measurement === "string" && spec.acceptedUnits.includes(states[id]?.attributes.unit_of_measurement as string)));
   const role = rolePhrase(spec.role, l);

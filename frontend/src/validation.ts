@@ -71,7 +71,7 @@ const monthRange = (v: unknown, keys: string[]) => object(v) && exactKeys(v, key
 const trimmed = (v: unknown, max: number) => text(v, max) && v === v.trim();
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 // Plant roles a reading task can follow; battery is device health, not care.
-const READING_ROLES = ["temperature", "humidity", "moisture", "illuminance", "conductivity", "soil_temperature", "co2"];
+const READING_ROLES = ["temperature", "humidity", "moisture", "illuminance", "conductivity", "soil_temperature", "co2", "water_presence"];
 function validReadingSource(v: unknown): boolean {
   if (!object(v)) return false;
   if (exactKeys(v, ["role"])) return READING_ROLES.includes(String(v.role));
@@ -88,6 +88,10 @@ function validSchedule(v: unknown): boolean {
   if (!object(v)) return false;
   if (v.kind === "yearly") return monthRange(v, ["kind", "start_month", "end_month"]);
   if (v.kind === "reading") {
+    if (object(v.source) && v.source.role === "water_presence") {
+      return exactKeys(v, ["kind", "source", "condition", "value", "unit", "for_minutes", "reset_value"]) && validReadingSource(v.source) &&
+        (v.condition === "is_wet" || v.condition === "is_dry") && v.value === null && v.unit === null && v.reset_value === null && integer(v.for_minutes, 0, 4320);
+    }
     return exactKeys(v, ["kind", "source", "condition", "value", "unit", "for_minutes", "reset_value"]) && validReadingSource(v.source) &&
       (v.condition === "below" || v.condition === "above") && finite(v.value) && (v.unit === null || text(v.unit, 32)) && integer(v.for_minutes, 0, 4320) && forecastSchedule(v) &&
       (v.reset_value === null || (finite(v.reset_value) && (v.condition === "below" ? v.reset_value >= v.value : v.reset_value <= v.value)));

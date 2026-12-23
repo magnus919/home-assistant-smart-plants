@@ -2977,7 +2977,13 @@ export class SmartPlantsPanel extends LitElement {
   }
   // Settings, Other targets: per-plant thresholds of every configured check
   // other than soil moisture. Editable roles are listed in THRESHOLD_EDITORS.
+  private async _saveWaterSettings(plant: PlantRecord, settings: { expected_state: string | null } | { log_refills: boolean }) {
+    const hass = this.hass;
+    if (hass) await this._mutate(() => api.setThresholdOverrides(hass, plant.id, plant.revision, "water_presence", settings));
+  }
+
   private _renderOtherTargets(plant: PlantRecord) {
+    const water = plant.roles?.water_presence;
     const l = this._l;
     const rows = problemBinaries(plant, this._entities, this._states, l).filter(row => row.status !== "not_configured" && _EDITOR_BY_PROBLEM_ROLE[row.role]);
     const pending = this._pendingThresholdSwitch;
@@ -2992,13 +2998,19 @@ export class SmartPlantsPanel extends LitElement {
         <button type="button" class="primary" @click=${() => this._confirmDiscardAndSwitch()}>${l.t("section.advanced_diagnostics_switch_discard")}</button>
         <button type="button" @click=${() => { this._pendingThresholdSwitch = null; }}>${l.t("section.advanced_diagnostics_switch_keep")}</button>
       </p>` : nothing}
+      ${water?.sources.length ? html`<fieldset ?disabled=${this._formBusy || this._blocked || !!this._conflict}>
+        <legend>${l.t("reading.water_presence")}</legend>
+        ${selectField(l, l.t("water.expected"), water.expected_state ?? "", [
+          { value: "", label: l.t("water.any") }, { value: "wet", label: l.t("water.wet") }, { value: "dry", label: l.t("water.dry") },
+        ], v => void this._saveWaterSettings(plant, { expected_state: v || null }))}
+      </fieldset>` : nothing}
       ${rows.length ? html`<dl class="other-targets">${rows.map(row => {
         const spec = _EDITOR_BY_PROBLEM_ROLE[row.role]!;
         const thresholds = effectiveThresholds(plant, row.role, this._entities, this._states, l);
         const editing = this._thresholdRole === row.role && this._thresholdEdits !== null;
         return html`<dt>${row.label}</dt><dd>${thresholds.length ? html`<ul class="thresholds" aria-label=${l.t("section.effective_thresholds_label", { label: row.label })}>${thresholds.map(t => html`<li><span class="threshold-label">${t.label}</span>: <span class="threshold-value">${t.value === null ? "—" : `${l.number(displayNumber(l, t.value, t.unit))} ${displayUnit(l, t.unit)}`}</span></li>`)}</ul>` : nothing}
           <button class="threshold-toggle btn outline sm" type="button" aria-expanded=${editing ? "true" : "false"} aria-controls=${`${row.role}-editor`} ?disabled=${this._formBusy || this._blocked || !!this._conflict} @click=${() => this._toggleThresholdEdit(spec, plant)}>${editing ? l.t("section.advanced_diagnostics_cancel_edit") : l.t("section.advanced_diagnostics_edit_thresholds")}</button>${editing ? this._renderThresholdEditor(spec, plant) : nothing}</dd>`;
-      })}</dl>` : html`<p>${l.t("other_targets.none")}</p>`}
+      })}</dl>` : water?.sources.length ? nothing : html`<p>${l.t("other_targets.none")}</p>`}
       ${!winterThresholds(plant) && winterEditorRoles(plant).length ? html`<div class="winter-entry"><ha-icon aria-hidden="true" icon="mdi:snowflake"></ha-icon><span>${l.t("winter.add_hint")}</span>
         <button type="button" class="btn text sm" ?disabled=${this._formBusy || this._blocked || !!this._conflict} @click=${() => this._openWinterEditor(plant)}><ha-icon aria-hidden="true" icon="mdi:plus"></ha-icon>${l.t("winter.add")}</button></div>` : nothing}`;
   }
@@ -3212,6 +3224,7 @@ export class SmartPlantsPanel extends LitElement {
   private _sensorValue(entityId: string): string {
     const state = this._states[entityId]; const l = this._l;
     if (!state) return "";
+    if (entityId.startsWith("binary_sensor.")) return state.state === "on" ? l.t("water.wet") : state.state === "off" ? l.t("water.dry") : "—";
     const value = Number(state.state); const unit = typeof state.attributes.unit_of_measurement === "string" ? state.attributes.unit_of_measurement : "";
     if (state.state.trim() !== "" && Number.isFinite(value)) return formatValue(l, value, unit);
     return state.state === "unavailable" || state.state === "unknown" ? l.t("sources.unavailable") : state.state;
@@ -3329,7 +3342,7 @@ export class SmartPlantsPanel extends LitElement {
           ${moistureOpen && edit?.moisture ? html`<div id="moisture-sources-editor" class="editor"><fieldset ?disabled=${disabled}>${moistureEditor(l, edit.moisture, this._defaults(plant), this._entities, this._states, this._allSensors, v => this._allSensors = v, v => this._edit({ moisture: v }), "combine")}
             ${this._moistureSourceError ? html`<p class="error" role="alert">${this._moistureSourceError}</p>` : nothing}
             <div class="actions"><button type="button" @click=${() => this._closeMoistureEditor()}>${l.t("common.cancel")}</button><button type="button" class="primary" @click=${() => void this._saveMoistureSensors()}>${l.t("sensors.save_moisture")}</button></div></fieldset></div>` : nothing}</dd>
-        ${ROLE_SOURCE_SPECS.map(spec => {
+        ${ROLE_SOURCE_SPECS.filter(spec => spec.role !== "water_presence").map(spec => {
           const editing = this._sourceRole === spec.role && this._sourceEdits !== null && this._sourceMode === "combine";
           const label = readingLabel(l, spec.role);
           return html`<dt>${label}</dt><dd>${this._sourceSummary(plant, spec.role)}
@@ -3558,7 +3571,7 @@ export class SmartPlantsPanel extends LitElement {
   private async _saveRoleSources(role: SourceRole, plant: PlantRecord): Promise<void> {
     if (!this.hass || !this._sourceEdits || this._formBusy || this._blocked || this._conflict) return;
     if (this._registryError) { this._sourceError = this._l.t("error.sources_reconnect"); return; }
-    const error = validateRoleSources(this._sourceEdits, this._l) ?? (missingMainSensor(this._sourceEdits) ? this._l.t("validation.main_sensor") : null);
+    const error = role === "water_presence" ? null : validateRoleSources(this._sourceEdits, this._l) ?? (missingMainSensor(this._sourceEdits) ? this._l.t("validation.main_sensor") : null);
     if (error) { this._sourceError = error; return; }
     this._sourceError = "";
     const hass = this.hass;
@@ -3573,6 +3586,7 @@ export class SmartPlantsPanel extends LitElement {
       if (!base || JSON.stringify(base.sources) !== JSON.stringify(desired.sources)) {
         latest = await api.setRoleSources(hass, plant.id, revision, role, desired.sources); revision = latest.revision;
       }
+      if (role === "water_presence") return latest;
       if (!base || roleSourceConfig(latest, role)?.primary_entity_id !== desired.primary_entity_id) {
         latest = await api.setRolePrimary(hass, plant.id, revision, role, desired.primary_entity_id); revision = latest.revision;
       }
@@ -3999,6 +4013,8 @@ export class SmartPlantsPanel extends LitElement {
       ${this._expander("other_targets", "mdi:tune-variant", l.t("other_targets.heading"), l.t("other_targets.secondary"), () => this._renderOtherTargets(plant))}
       ${this._expander("more_details", "mdi:tag-outline", l.t("more_details.heading"), l.t("more_details.secondary"), () => html`
         <fieldset ?disabled=${disabled}>${placementEditor(l, edit.placement, v => this._edit({ placement: v }))}
+          ${plant.roles?.water_presence?.sources.length ? html`<label><input type="checkbox" .checked=${plant.roles.water_presence.log_refills}
+            @change=${(event: Event) => void this._saveWaterSettings(plant, { log_refills: (event.target as HTMLInputElement).checked })}>${l.t("water.log")}</label>` : nothing}
           ${wateringDetectionEditor(l, edit.wateringDetection, edit.placement, v => this._edit({ wateringDetection: v }))}
           <label>${l.t("detail.acquired")}<input type="date" .value=${edit.acquired.slice(0, 10)} @input=${(e: Event) => this._edit({ acquired: (e.target as HTMLInputElement).value })}></label>
           <div class="actions">${this._saveButton("identity", l.t("more_details.save_identity"))}</div></fieldset>

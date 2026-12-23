@@ -106,6 +106,7 @@ export interface RoleSourceConfig {
 export type RoleSourceInput = RoleSourceConfig;
 
 export interface PlantRoles {
+  water_presence?: { sources: SensorSource[]; expected_state: "dry" | "wet" | null; log_refills: boolean };
   moisture: MoistureRoleConfig;
   // Newer backend roles survive older frontend clients without being guessed.
   [role: string]: unknown;
@@ -198,8 +199,8 @@ export interface ForecastSource { entity_id: string; reading: "low" | "high"; ho
 export interface ReadingSchedule {
   kind: "reading";
   source: { role: string } | { entity_id: string } | { forecast: ForecastSource };
-  condition: "below" | "above";
-  value: number;
+  condition: "below" | "above" | "is_wet" | "is_dry";
+  value: number | null;
   unit: string | null;
   // The reading must stay on the due side this long; 0 means at once.
   for_minutes: number;

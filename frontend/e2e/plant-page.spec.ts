@@ -248,3 +248,32 @@ test("the history card explains a missing recorder and stays out of plants witho
   await expect(card.getByRole("button", { name: "Open in Home Assistant" })).toHaveCount(0);
   await audit(page, info, "history-unavailable");
 });
+
+for (const [state, label] of [["on", "Wet"], ["off", "Dry"]] as const) {
+  test(`the tray reads ${label} without a percentage`, async ({ page }, info) => {
+    await openPlant(page, "Office Aloe", `?seed&tray=${state}`);
+    const row = page.locator("li.li").filter({ hasText: "Bog tray" });
+    await expect(row.locator(".li-title")).toHaveText("Water presence");
+    await expect(row.locator(".li-value")).toHaveText(label);
+    await audit(page, info, "water-presence");
+    await dark(page);
+    await audit(page, info, "water-presence-dark");
+    await tab(page, "Settings").click();
+    await expand(page, "Other targets");
+    const expected = page.getByRole("combobox", { name: "Expected state" });
+    await expect(expected).toHaveValue("");
+    await expected.selectOption("wet");
+    await expect.poll(() => messages(page, "roles/set_threshold_overrides")).toHaveLength(1);
+    await expand(page, "More details");
+    const log = page.getByRole("checkbox", { name: /Log a watering when water presence/ });
+    await expect(log).not.toBeChecked();
+    await log.check();
+    await expect.poll(() => messages(page, "roles/set_threshold_overrides")).toHaveLength(2);
+  });
+}
+
+// Synthetic dark Home Assistant tokens, to check the panel inherits them.
+const dark = (page: Page) => page.evaluate(() => {
+  for (const [key, value] of Object.entries({ "primary-text-color": "#eeeeee", "secondary-text-color": "#bdbdbd", "card-background-color": "#252525", "ha-card-background": "#252525", "secondary-background-color": "#303030", "divider-color": "#666666", "primary-color": "#64b5f6", "text-primary-color": "#121212", "success-color": "#81c784", "primary-background-color": "#111111" })) document.documentElement.style.setProperty(`--${key}`, value);
+  document.body.style.background = "#111111";
+});
