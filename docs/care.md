@@ -178,6 +178,21 @@ storage is full" until you delete old entries.
 To log care from an automation, for example with an NFC tag, use the
 [`smart_plants.log_care`](automations.md#actions) action.
 
+### Water trays
+
+To get a reminder, add a custom reading task such as *Refill tray*. Choose
+**Water presence**, then **Is dry** and, for example, two hours. After you mark
+it done, the contact must get wet before the reminder can repeat. **Is wet** works
+the other way around. A shared tray may only need one reminder.
+
+To record a refill in a plant's history, turn on the dry-to-wet checkbox under
+**Settings → More details** for that plant. It starts off. A first wet reading,
+including after a disconnect, does not count. Rain can also wet the contact.
+
+Both watering detectors share the six-hour duplicate window and manual entries
+take precedence. As with any watering, **Needs water** and **Too wet** stay off
+for 24 hours. The water contact still reports its current state.
+
 ## Add a care task
 
 A care task reminds you of care that comes back. A plant can have one task of each type
@@ -194,7 +209,7 @@ Select **Add task**, pick the type and choose when it is due:
 - **Once a year.** A range of months, such as March to April or November to February. If the
   range ends without a Done, the task shows *Missed this year*. A Done or skip up to 60 days
   before the range starts already counts for it, but not one from inside the previous range.
-- **Reading.** Due when a sensor or the forecast is below or above a value, see
+- **Reading.** Due when a reading meets a condition, see
   [Reading tasks](#reading-tasks).
 
 A custom task needs a name of up to 60 characters. **Instructions** take up to 4,000
@@ -231,11 +246,11 @@ In the task editor:
 - **Reading.** One of **This plant's sensors**, **Any other sensor…**, or **Weather forecast**
   when Home Assistant has a weather entity with a forecast. A plant sensor follows the plant's
   reading, so the task keeps working when you replace the sensor. Battery isn't offered.
-- **Due when.** **Below** or **Above** a **Value**.
+- **Due when.** **Below** or **Above** a **Value**, or **Is wet** or **Is dry** for water presence.
 - **Only after** (under **More options**). The reading must stay on the due side for this many
   hours, 0 to 72. A restart starts the count again.
 - **Due again after** (under **More options**). After Done, the task waits until the reading
-  passes this value. This gives one reminder for a cold spell instead of several.
+  passes this value. For a water contact the opposite state resets the reminder automatically.
 
 When the species has a minimum temperature from OpenPlantBook, the editor offers it as the
 value.
@@ -248,7 +263,7 @@ A reading task shows one of these states:
 | *Below 5 °C since 8:10 PM · due 10:10 PM* | **Only after** is counting. |
 | *Due · 3 °C* | The task is due. |
 | *Done Nov 12 · still cold* | Done, waiting for the reading to pass **Due again after**. |
-| *No reading* | The sensor gives no number. The task keeps its state until a reading arrives. |
+| *No reading* | The sensor gives no usable reading. The task keeps its state until a reading arrives. |
 
 If the reading passes **Due again after** (or the value itself, without it) before you select
 **Done**, the task stops being due. The examples here use °C; with Home Assistant set to °F, the

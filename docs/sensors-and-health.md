@@ -19,7 +19,7 @@ names for some: *Temperature*, *Humidity*, *Light* and *Fertilizer level*.
 | CO₂ | `ppm` | 0–10,000 ppm | CO2 stress | Average |
 | Battery | `%` | 0–100 % | Low battery | Lowest |
 
-- A source must be a `sensor` entity with a number as its state.
+- These numeric readings use `sensor` entities. For a binary contact see [Water presence](#water-presence).
 - Smart Plants checks the unit of every reading. It ignores a reading with a missing or other
   unit, a value outside the valid range, `unknown` and `unavailable`.
 - Smart Plants stores temperatures in °C. The panel shows readings, history and species ranges
@@ -31,6 +31,23 @@ names for some: *Temperature*, *Humidity*, *Light* and *Fertilizer level*.
 - Every role is optional. Without a soil moisture sensor there are no watering alerts, and the
   plant's status comes from its other readings. A plant shows *No sensors* while no sensor is
   assigned, or only a battery sensor, because the battery level says nothing about the plant.
+
+## Water presence
+
+For pots that share a tray, choose **Sensors → Add sensor → Water presence** on each
+plant and select the same Home Assistant binary moisture sensor. It reads **Wet** (on)
+or **Dry** (off) where the contact sits. It can also mark a water level in a pond.
+A dry contact tells you nothing about the moisture inside a pot.
+
+In **Settings → Other targets**, leave **Expected state** at **No preference** to
+just watch the reading. Choose **Wet** or **Dry** to show a problem in the panel
+when the contact reports the opposite. This leaves the numeric health score alone.
+A missing reading is neither wet nor dry. A day without a report makes the reading
+stale, so choose a sensor that reports periodically.
+
+The panel reads the source directly through Smart Plants. For automations use
+the original binary sensor. Assigning it adds no entities. You can independently
+[set a reminder or log refills](care.md#water-trays).
 
 ## Use several sensors for one reading
 

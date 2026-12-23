@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Plants can share a binary moisture sensor in a tray or pond. Choose an expected
+  state, set a wet or dry reminder, or log refills automatically.
+
 ### Fixed
 
 - The panel shows and takes temperatures in Home Assistant's unit, also in °F: air and soil
