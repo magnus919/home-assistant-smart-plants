@@ -25,6 +25,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   field gets focus. The other thresholds also mark the field to correct and move focus to it.
 - **Saved** appears as a short message at the bottom, as after **Watered**, instead of a bar at
   the top that was out of view or moved the page.
+- Adding photos to a care entry, or editing it without changing its time, keeps the stored time
+  with its seconds and time zone. The entry could move to another day before.
+- Photos load and upload again after the panel was open in a background tab for a long time,
+  instead of failing because the sign-in had expired.
 
 ## [0.21.0] - 2026-12-22
 

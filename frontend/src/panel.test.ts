@@ -169,16 +169,27 @@ describe("SmartPlantsPanel image loading", () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled(); expect(avatarImg(element)).toBeFalsy();
   });
 
-  it("loads protected images again when HA rotates the access token and keeps the photo meanwhile", async () => {
+  it("keeps the photo when HA rotates the access token", async () => {
     const element = await openDetail([plant]); await settle(element);
     await vi.waitFor(() => expect(avatarImg(element)?.getAttribute("src")).toBe("blob:photo"));
     element.hass = { ...element.hass!, auth: { accessToken: "rotated" } }; await settle(element);
-    expect(fetch).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ headers: { Authorization: "Bearer rotated" } }));
-    await settle(element);
-    // The same photo again: it stays on screen without a new object URL.
+    expect(fetch).toHaveBeenCalledOnce();
     expect(avatarImg(element)?.getAttribute("src")).toBe("blob:photo");
-    expect(URL.createObjectURL).toHaveBeenCalledOnce();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("does not ask for a photo again on every update while the server keeps refusing it", async () => {
+    vi.mocked(fetch).mockImplementation(async () => new Response("", { status: 401 }));
+    const element = await openDetail([plant]); await settle(element);
+    let refreshed = 0;
+    const auth = { accessToken: "token-0", refreshAccessToken: async () => { auth.accessToken = `token-${++refreshed}`; } };
+    element.hass = { ...element.hass!, auth };
+    const internals = element as unknown as { _imageKey: string | null; _syncImage(): void };
+    vi.mocked(fetch).mockClear(); internals._imageKey = null; internals._syncImage();
+    await vi.waitFor(() => expect(element.shadowRoot?.textContent).toContain("Retry"));
+    for (let i = 0; i < 5; i++) { element.hass = { ...element.hass!, auth }; await settle(element); }
+    expect(refreshed).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("does not load the photo again after a save that keeps it", async () => {
