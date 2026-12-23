@@ -26,3 +26,16 @@ if (animate) {
     return animation;
   };
 }
+
+// Runs the tests on a later day, to find tests that only pass on today's date.
+// The weekly CI run sets this; fixed and faked dates in a test still win.
+const offsetDays = typeof process === "object" ? Number(process.env.TEST_CLOCK_OFFSET_DAYS ?? 0) : 0;
+if (offsetDays) {
+  const RealDate = Date;
+  const now = () => RealDate.now() + offsetDays * 86_400_000;
+  globalThis.Date = new Proxy(RealDate, {
+    construct: (target, args: unknown[], newTarget) => Reflect.construct(target, args.length ? args : [now()], newTarget) as Date,
+    apply: () => new RealDate(now()).toString(),
+    get: (target, key, receiver) => key === "now" ? now : Reflect.get(target, key, receiver) as unknown,
+  });
+}

@@ -201,3 +201,11 @@ jobs:
         # `npm run build` already runs check-artifact.mjs, but re-run it
         # here so a CI failure clearly names the broken step.
         run: npm run check-artifact
+      - name: Test on later dates (weekly)
+        # Finds tests that only pass on today's date before that day comes.
+        if: github.event_name == 'schedule'
+        run: |
+          for days in 30 200; do
+            echo "Clock ${days} days ahead"
+            TEST_CLOCK_OFFSET_DAYS="$days" npm test
+          done
