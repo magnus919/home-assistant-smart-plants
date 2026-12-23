@@ -3,10 +3,13 @@ function e(e, t) {
 	return t === "°C" ? e.temperatureUnit : t;
 }
 function t(e, t, n) {
-	return n === "°C" && e.temperatureUnit === "°F" ? Math.round((t * 9 / 5 + 32) * 10) / 10 : t;
+	if (n !== "°C" || e.temperatureUnit !== "°F") return t;
+	let r = t * 9 / 5 + 32, i = Math.round(r);
+	return Math.round((i - 32) * 50 / 9) / 10 === t ? i : Math.round(r * 10) / 10;
 }
 function n(e, n, r) {
-	return r !== "°C" || e.temperatureUnit !== "°F" || !n.trim() || !Number.isFinite(Number(n)) ? n : String(t(e, Number(n), r));
+	let i = Number(n.replace(",", "."));
+	return r !== "°C" || e.temperatureUnit !== "°F" || !n.trim() || !Number.isFinite(i) ? n : String(t(e, i, r));
 }
 function r(e, t, r, i) {
 	if (r !== "°C" || e.temperatureUnit !== "°F" || !t.trim()) return t;
@@ -10904,7 +10907,7 @@ function gu(e, t, n) {
 		}
 		let l = cu(e, s), u = o?.[s];
 		if (tu[s].unit === "°C" && tu[s].fields.every(({ key: e }) => fu(c[e]) === (u ?? l)[e])) {
-			u && (r[s] = u);
+			u && !hu(u, l) && (r[s] = u);
 			continue;
 		}
 		let d = mu(s, c, l, n);
@@ -10917,12 +10920,12 @@ function gu(e, t, n) {
 	};
 }
 function _u(e, t, n, r, i) {
-	let a = fu(r), o = i[n];
-	return a !== null && Math.abs(a - o) < 1e-9 ? {
+	let a = fu(r), o = a !== null && tu[t].unit === "°C" ? iu(a) : a, s = i[n];
+	return o !== null && Math.abs(o - s) < 1e-9 ? {
 		text: e.t("winter.same"),
 		changed: !1
 	} : {
-		text: e.t("winter.normally", { value: I(e, o, tu[t].unit) }),
+		text: e.t("winter.normally", { value: I(e, s, tu[t].unit) }),
 		changed: !0
 	};
 }

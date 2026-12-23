@@ -39,6 +39,17 @@ describe("winter values logic", () => {
     const p = plant({ winter_thresholds: stored });
     expect(winterPayload(p, winterDraft(p), ENGLISH).thresholds).toEqual(stored);
   });
+  it("drops stored winter values that now equal the normal ones", () => {
+    const p = plant();
+    const same = plant({ winter_thresholds: { temperature: normalThresholds(p, "temperature") } });
+    expect(winterPayload(same, winterDraft(same), ENGLISH).thresholds).toBeNull();
+  });
+  it("calls a Fahrenheit entry the same as normal when it is stored as the normal value", () => {
+    const l = createLocalizer({ config: { unit_system: { temperature: "°F" } } });
+    const normal = { ...normalThresholds(plant(), "temperature"), cold_threshold_celsius: 10.3 };
+    expect(fieldHint(l, "temperature", "cold_threshold_celsius", "10.2777777778", normal)).toEqual({ text: "Same as normal", changed: false });
+    expect(fieldHint(l, "temperature", "cold_threshold_celsius", "10.2", normal).changed).toBe(true);
+  });
 
   it("offers only the checks with a sensor, in a fixed order", () => {
     expect(winterEditorRoles(plant())).toEqual(["temperature", "moisture", "illuminance", "conductivity"]);

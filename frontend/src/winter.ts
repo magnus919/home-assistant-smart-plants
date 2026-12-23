@@ -208,7 +208,7 @@ export function winterPayload(plant: PlantRecord, draft: WinterDraft, l: Localiz
     const existing = stored?.[role];
     if (WINTER_SPECS[role].unit === "°C" && WINTER_SPECS[role].fields.every(({ key }) =>
       parseField(fields[key]) === (existing ?? normal)[key])) {
-      if (existing) out[role] = existing;
+      if (existing && !sameValues(existing, normal)) out[role] = existing;
       continue;
     }
     const result = validateWinterRole(role, fields, normal, l);
@@ -220,7 +220,9 @@ export function winterPayload(plant: PlantRecord, draft: WinterDraft, l: Localiz
 
 // "Same as normal" or "Normally 15 %" under a field.
 export function fieldHint(l: Localizer, role: WinterRole, key: string, text: string | undefined, normal: Record<string, number>): { text: string; changed: boolean } {
-  const value = parseField(text);
+  const entered = parseField(text);
+  // A temperature typed in °F is saved in steps of 0.1 °C.
+  const value = entered !== null && WINTER_SPECS[role].unit === "°C" ? round1(entered) : entered;
   const normalValue = normal[key]!;
   if (value !== null && Math.abs(value - normalValue) < 1e-9) return { text: l.t("winter.same"), changed: false };
   return { text: l.t("winter.normally", { value: formatValue(l, normalValue, WINTER_SPECS[role].unit) }), changed: true };

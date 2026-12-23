@@ -7,14 +7,21 @@ export function displayUnit(l: Localizer, unit: string): string {
 }
 
 export function displayNumber(l: Localizer, value: number, unit: string): number {
-  return unit === "°C" && l.temperatureUnit === "°F" ? Math.round((value * 9 / 5 + 32) * 10) / 10 : value;
+  if (unit !== "°C" || l.temperatureUnit !== "°F") return value;
+  const exact = value * 9 / 5 + 32;
+  const whole = Math.round(exact);
+  // Thresholds are stored in steps of 0.1 °C, so 51 °F is kept as 10.6 °C.
+  // Show the whole number that value stands for, not 51.1.
+  return Math.round((whole - 32) * 50 / 9) / 10 === value ? whole : Math.round(exact * 10) / 10;
 }
 
 // Keep editor drafts in the source unit. Rendering never writes a rounded
 // value back, even when another field changes or HA switches unit systems.
 export function displayField(l: Localizer, text: string, unit: string): string {
-  if (unit !== "°C" || l.temperatureUnit !== "°F" || !text.trim() || !Number.isFinite(Number(text))) return text;
-  return String(displayNumber(l, Number(text), unit));
+  // A care task's draft can hold a decimal comma.
+  const value = Number(text.replace(",", "."));
+  if (unit !== "°C" || l.temperatureUnit !== "°F" || !text.trim() || !Number.isFinite(value)) return text;
+  return String(displayNumber(l, value, unit));
 }
 
 export function sourceField(l: Localizer, text: string, unit: string, original?: string): string {

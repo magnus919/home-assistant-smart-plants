@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { createLocalizer, ENGLISH } from "./localize.js";
+import { parseTemperatureStressField } from "./model.js";
 import { displayField, sourceField, temperatureLimits } from "./temperature.js";
 import { formatValue, formatRange } from "./status.js";
 
@@ -19,6 +20,20 @@ it("retains exact originals, inherited blanks and edited values", () => {
   expect(sourceField(f, "", "°C", "10.31")).toBe("");
   expect(sourceField(f, "59", "°C", "10.31")).toBe("15");
   expect(displayField(ENGLISH, "15", "°C")).toBe("15");
+});
+
+it("shows a whole Fahrenheit threshold again after it was stored in steps of 0.1 °C", () => {
+  for (let entered = -40; entered <= 176; entered++) {
+    const stored = parseTemperatureStressField(sourceField(f, String(entered), "°C"));
+    expect(displayField(f, String(stored), "°C")).toBe(String(entered));
+  }
+  // Values between the whole ones keep their decimal.
+  expect(displayField(f, "10.3", "°C")).toBe("50.5");
+});
+
+it("reads a decimal comma left in a draft", () => {
+  expect(displayField(f, "10,3", "°C")).toBe("50.5");
+  expect(displayField(ENGLISH, "10,3", "°C")).toBe("10,3");
 });
 
 it("uses localized decimal separators for differences and signed bounds", () => {

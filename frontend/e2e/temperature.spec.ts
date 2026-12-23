@@ -29,7 +29,10 @@ for (const role of ["temperature", "soil_temperature"]) {
     await page.getByRole("button", { name: /^Other targets/ }).click();
     await page.locator(`button[aria-controls="${role}_stress-editor"]`).click();
     const editor = page.locator(`#${role}_stress-editor`);
-    await expect(editor.getByLabel("Cold trigger (°F)")).toHaveValue("50.5");
+    const cold = editor.getByLabel("Cold trigger (°F)");
+    await expect(cold).toHaveValue("50.5");
+    await expect(cold).toHaveAttribute("min", role === "temperature" ? "-40" : "-4");
+    await expect(cold).toHaveAttribute("max", role === "temperature" ? "176" : "140");
     await editor.getByRole("button", { name: "Save thresholds" }).click();
     await expect(editor).toHaveCount(0);
     await page.locator(`button[aria-controls="${role}_stress-editor"]`).click();

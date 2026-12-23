@@ -5058,7 +5058,9 @@ function Be(e, t = Ne) {
 var Ve = Be();
 // src/temperature.ts
 function He(e, t, n) {
-	return n === "°C" && e.temperatureUnit === "°F" ? Math.round((t * 9 / 5 + 32) * 10) / 10 : t;
+	if (n !== "°C" || e.temperatureUnit !== "°F") return t;
+	let r = t * 9 / 5 + 32, i = Math.round(r);
+	return Math.round((i - 32) * 50 / 9) / 10 === t ? i : Math.round(r * 10) / 10;
 }
 // src/status.ts
 var B = {

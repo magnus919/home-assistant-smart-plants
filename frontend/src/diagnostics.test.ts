@@ -239,6 +239,19 @@ describe("Problem checks in Troubleshooting", () => {
     expect(batteryList.textContent).toContain("25 %");
   });
 
+  it("lists temperature thresholds in Home Assistant's unit, in the diagnostics and under Other targets", async () => {
+    const el = await mountDetailWith(buildRegistry(["temperature_stress"]), buildStates({
+      temperature_stress: { state: "off", attributes: { cold_threshold_celsius: 10.6, cold_clear_celsius: 12.0, hot_clear_celsius: 32.0, hot_threshold_celsius: 35.0 } },
+    }));
+    el.hass = { ...el.hass!, config: { unit_system: { temperature: "°F" } } };
+    await settle(el);
+    for (const [tab, list] of [["Sensors", "dl.diagnostics"], ["Settings", "dl.other-targets"]] as const) {
+      await click(el, tab);
+      const values = [...el.shadowRoot!.querySelectorAll(`${list} .threshold-value`)].map(value => value.textContent);
+      expect(values).toEqual(["51 °F", "53.6 °F", "89.6 °F", "95 °F"]);
+    }
+  });
+
   it("renders an em dash when a threshold attribute is missing from the state", async () => {
     const entities = buildRegistry(["temperature_stress"]);
     const states = buildStates({ temperature_stress: { state: "unavailable", attributes: {} } });
