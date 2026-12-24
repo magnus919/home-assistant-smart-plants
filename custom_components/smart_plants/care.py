@@ -357,15 +357,10 @@ def ordered_events(events: tuple[CareEvent, ...]) -> list[CareEvent]:
 
 
 def latest_care_event(events: tuple[CareEvent, ...]) -> CareEvent | None:
-    """Return the latest care action eligible for the Last care sensor."""
-    eligible = tuple(
-        event
-        for event in events
-        if event.kind in {"fertilizing", "pruning", "repotting", "pest_control", "task"}
-        or (event.kind == "watering" and event.provenance == "manual")
+    """Return the newest non-note entry in timeline order."""
+    return next(
+        (event for event in ordered_events(events) if event.kind != "note"), None
     )
-    ordered = ordered_events(eligible)
-    return ordered[0] if ordered else None
 
 
 def timeline_cursor(event: CareEvent) -> str:

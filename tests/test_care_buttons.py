@@ -14,6 +14,7 @@ from custom_components.smart_plants import sensor as sensor_module
 from custom_components.smart_plants.care import CareEvent
 from custom_components.smart_plants.const import DOMAIN, SINGLETON_UNIQUE_ID
 from custom_components.smart_plants.manager import SmartPlantsManager
+from custom_components.smart_plants.services import SERVICE_LOG_CARE
 from custom_components.smart_plants.storage import (
     SmartPlantsPendingOperationsFullError,
     SmartPlantsStorageError,
@@ -22,9 +23,12 @@ from custom_components.smart_plants.storage import (
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from tests.helpers import plant_device
 
 WEEKLY = {"kind": "interval", "every": 1, "unit": "weeks", "growing_season_only": False}
 READING = {
@@ -115,6 +119,11 @@ def enable_all() -> Any:
         ),
         patch.object(
             sensor_module._LastWateredSensor,
+            "_attr_entity_registry_enabled_default",
+            new=True,
+        ),
+        patch.object(
+            sensor_module._LastCareSensor,
             "_attr_entity_registry_enabled_default",
             new=True,
         ),
@@ -352,13 +361,25 @@ async def test_last_care_survives_reload_and_restore(hass: HomeAssistant) -> Non
 
 
 @pytest.mark.usefixtures("enable_all")
-async def test_watered_button_logs_a_watering(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("source", ["button", "log_care"])
+async def test_watering_updates_both_sensors(hass: HomeAssistant, source: str) -> None:
     manager, plant_id = await _plant(hass)
-    button_id = _entity_id(hass, "button", f"{DOMAIN}:{plant_id}:watered") or ""
     sensor_id = _entity_id(hass, "sensor", f"{DOMAIN}:{plant_id}:last_watered") or ""
     before = dt_util.now().replace(microsecond=0)
 
-    await _press(hass, button_id)
+    if source == "button":
+        button_id = _entity_id(hass, "button", f"{DOMAIN}:{plant_id}:watered") or ""
+        await _press(hass, button_id)
+    else:
+        device = plant_device(dr.async_get(hass), plant_id)
+        assert device is not None
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_LOG_CARE,
+            {"device_id": device.id, "kind": "watering"},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
 
     events = manager.get_plant(plant_id).care_events
     assert len(events) == 1
@@ -366,6 +387,9 @@ async def test_watered_button_logs_a_watering(hass: HomeAssistant) -> None:
     assert events[0].provenance == "action"
     assert events[0].task_id is None
     assert events[0].note is None
+    care_id = _entity_id(hass, "sensor", f"{DOMAIN}:{plant_id}:last_care")
+    assert care_id is not None
+    _assert_last_care(hass, care_id, events[0])
     last = _timestamp(hass, sensor_id)
     assert last is not None
     assert last >= before
@@ -542,6 +566,7 @@ def test_translations_and_icons_cover_the_new_entities() -> None:
     root = Path(__file__).parent.parent / "custom_components" / "smart_plants"
     icons = json.loads((root / "icons.json").read_text(encoding="utf-8"))["entity"]
     task_types = ("fertilize", "prune", "repot", "pests", "winter_protection", "custom")
+    assert "last_care" in icons["sensor"]
     for language_file in (
         "strings.json",
         "translations/en.json",
@@ -552,6 +577,7 @@ def test_translations_and_icons_cover_the_new_entities() -> None:
         ]
         assert "watered" in entity["button"]
         assert "last_watered" in entity["sensor"]
+        assert "last_care" in entity["sensor"]
         for task_type in task_types:
             assert f"care_task_{task_type}_done" in entity["button"]
             assert f"care_task_{task_type}_last" in entity["sensor"]

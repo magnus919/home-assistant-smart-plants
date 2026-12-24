@@ -59,13 +59,10 @@ valid value.
 
 - The `*_threshold_percent` attributes of *Soil moisture* are the moisture limits in effect.
   Dashboards can read them without the number entities.
-- *Last care* shows when the most recent qualifying care happened. It counts watering
-  logged manually in the care form, fertilizing, pruning, repotting, pest control and
-  completed care tasks. Standalone notes never count. The sensor never copies notes or photos
-  from care entries.
-  Sensor readings can reflect rain, and the *Watered* button and watering actions share
-  the same source as irrigation automations. These waterings still update *Last watered*
-  but do not update *Last care*.
+- *Last care* shows the time of the most recent care entry other than a note.
+  Every source counts, including sensor-detected watering, the *Watered* button in
+  the panel or dashboard card, the button entity and the `smart_plants.log_care` action.
+  The sensor never copies notes or photos from care entries.
   The `care_type` attribute gives the entry kind and `event_id` identifies the entry.
   Edits and deletions update the sensor. With no qualifying entry the state is unknown.
   Polling can miss intermediate entries. Use the care timeline for the full history.

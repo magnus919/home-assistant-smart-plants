@@ -6,12 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.22.0] - 2026-12-24
-
 ### Added
 
 - Each plant has an optional **Last care** sensor showing when it last received care,
   with the kind of care and the entry ID as attributes. It is disabled by default.
+
+## [0.22.0] - 2026-12-24
+
+### Added
+
 - **Care timeline** in the overview's menu shows the care of all plants, retired ones included,
   filtered by plant, kind of care and photos. At first it leaves out waterings without a photo;
   the filter adds them. A button in the header opens it once a care entry has a photo.

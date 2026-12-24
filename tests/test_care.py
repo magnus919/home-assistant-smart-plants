@@ -56,15 +56,16 @@ def _event(occurred: str = "2026-01-01T00:30:00+02:00") -> dict[str, Any]:
     ("kind", "provenance", "eligible"),
     [
         ("watering", "manual", True),
-        ("watering", "sensor", False),
-        ("watering", "action", False),
-        ("watering", "automation", False),
+        ("watering", "sensor", True),
+        ("watering", "action", True),
+        ("watering", "automation", True),
         ("fertilizing", "manual", True),
         ("pruning", "action", True),
         ("repotting", "manual", True),
         ("pest_control", "automation", True),
         ("task", "action", True),
         ("note", "manual", False),
+        ("note", "action", False),
     ],
 )
 def test_latest_care_event_eligibility(
