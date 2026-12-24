@@ -254,6 +254,13 @@ async def test_order_matches_the_care_list_order_for_one_plant(
         ({"plant_id": "aloe", "kinds": ["repotting"]}, ()),
         ({"plant_id": "fern"}, (7, 8)),
         ({"plant_id": "fern", "kinds": ["repotting"], "with_photos": True}, (7,)),
+        # Waterings without a photo (4 and 8) are left out, everything else stays.
+        ({"photo_kinds": ["watering"]}, (1, 2, 7, 3, 5, 6)),
+        ({"photo_kinds": ["watering", "note"]}, (1, 2, 7, 3, 6)),
+        ({"photo_kinds": ["watering"], "with_photos": True}, (1, 7, 6)),
+        ({"photo_kinds": ["watering"], "kinds": ["watering"]}, (1, 6)),
+        ({"photo_kinds": ["watering"], "kinds": ["pruning", "note"]}, (2, 5)),
+        ({"photo_kinds": ["watering"], "plant_id": "fern"}, (7,)),
     ],
 )
 async def test_filters_alone_and_combined(
@@ -338,6 +345,27 @@ async def test_paging_with_filters(
     events = await _walk(call, limit=1, with_photos=True)
 
     assert [event["id"] for event in events] == [_event_id(i) for i in (1, 7, 6)]
+
+
+@pytest.mark.parametrize("limit", [1, 2, 6])
+async def test_paging_without_the_waterings_that_have_no_photo(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    hass_ws_client: WebSocketGenerator,
+    limit: int,
+) -> None:
+    _seed(hass_storage)
+    await _setup(hass)
+    call = await _client(hass, hass_ws_client)
+
+    events = await _walk(call, limit=limit, photo_kinds=["watering"])
+
+    assert [event["id"] for event in events] == [
+        _event_id(index) for index in (1, 2, 7, 3, 5, 6)
+    ]
+    # The last watering (8) is left out and must not announce another page.
+    page = await _ok(call, limit=6, photo_kinds=["watering"])
+    assert page["next_cursor"] is None
 
 
 async def test_the_last_full_page_has_no_cursor(
@@ -503,6 +531,11 @@ async def test_a_malformed_cursor_is_refused(
         {"kinds": [["watering"]]},
         {"kinds": [{}]},
         {"with_photos": "yes"},
+        {"photo_kinds": []},
+        {"photo_kinds": ["watering", "watering"]},
+        {"photo_kinds": ["sowing"]},
+        {"photo_kinds": "watering"},
+        {"photo_kinds": [1]},
         {"plant_id": " aloe"},
         {"plant_id": ""},
         {"extra": 1},
@@ -550,7 +583,7 @@ async def test_facets_come_with_the_first_page_and_ignore_the_filters(
 
     everything = await _ok(call, kinds=["note"], with_photos=True, limit=1)
     aloe = await _ok(call, plant_id="aloe", kinds=["watering"])
-    fern = await _ok(call, plant_id="fern")
+    fern = await _ok(call, plant_id="fern", photo_kinds=["watering"])
 
     assert everything["events"] == []
     assert everything["facets"] == {

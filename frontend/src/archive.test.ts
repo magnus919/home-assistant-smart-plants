@@ -271,12 +271,33 @@ describe("the archive page", () => {
     expect(tl.querySelectorAll(".tl-entry")).toHaveLength(1);
     // Read-only: no options menu on the entry.
     expect(tl.querySelector("ha-dropdown, button[aria-label^='Options']")).toBeNull();
-    expect(tl.querySelector(".tl-day-h")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Mon, Nov 2 · 3 y 7 m");
+    expect(tl.querySelector(".tl-day-h")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Mon, Nov 2 · 3 y 7 m, 3 years, 7 months");
     tl.querySelector<HTMLButtonElement>(".tl-photos button")!.click(); await settle(page);
     const viewer = page.shadowRoot!.querySelector("sp-photo-viewer")!; await settle(viewer);
     expect([...viewer.shadowRoot!.querySelectorAll("ha-dropdown-item")].map(item => item.textContent?.trim())).toEqual(["Download"]);
     // One photo: no strip.
     expect(viewer.shadowRoot!.querySelector(".strip")).toBeNull();
+  });
+
+  it("returns focus to the photo shown last when the retired plant's viewer closes", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    const ids = ["0".repeat(31) + "1", "0".repeat(31) + "2", "0".repeat(31) + "3"];
+    const meta = (n: number) => ({ w: 1600, h: 1200, thumbhash: "b9gVDYT4V2eGeXd7hXeIeQd5hG+4", added_at: "2026-11-02T10:00:00Z", v: `aaaaaaaaaaaaaaa${n}` });
+    const withPhotos: ArchivedPlantView = { ...view, events: [{ ...view.events[0]!, photos: [ids[0]!, ids[1]!] }, { ...view.events[1]!, payload: { note: "Last drink" }, photos: [ids[2]!] }],
+      care_photos: { [ids[0]!]: meta(1), [ids[1]!]: meta(2), [ids[2]!]: meta(3) } };
+    const el = await mount(archiveHarness(msg => msg.type === "smart_plants/archive/get" ? { plant: withPhotos } : undefined).hass);
+    await choose(el, "archive");
+    let page = await archivePage(el);
+    page.shadowRoot!.querySelector<HTMLButtonElement>(".archive-row")!.click(); await settle(el); page = await archivePage(el);
+    [...page.shadowRoot!.querySelectorAll<HTMLButtonElement>(".fchip")][1]!.click(); await settle(page);
+    page.shadowRoot!.querySelectorAll<HTMLButtonElement>(".tl-photos button")[0]!.click(); await settle(page);
+    const viewer = page.shadowRoot!.querySelector("sp-photo-viewer")!; await settle(viewer);
+    expect(viewer.shadowRoot!.querySelector(".position")?.textContent).toBe("Photo 1 of 3");
+    viewer.shadowRoot!.querySelector("dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); await settle(viewer);
+    expect(viewer.shadowRoot!.querySelector(".position")?.textContent).toBe("Photo 3 of 3");
+    viewer.shadowRoot!.querySelector<HTMLButtonElement>("button[aria-label='Close photo']")!.click(); await settle(page); await settle(page);
+    expect(page.shadowRoot!.querySelector("sp-photo-viewer")).toBeNull();
+    expect(page.shadowRoot!.activeElement?.getAttribute("data-photo")).toBe(ids[2]);
   });
 
   it("shows no filter on a retired plant's log without photos", async () => {

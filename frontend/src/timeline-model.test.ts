@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ENGLISH, createLocalizer } from "./localize.js";
-import { ageInMonths, ageText, dayLabel, groupTimeline, isPlainWatering, isRun, mergeEntries, monthLabel, rangeLabel, timelinePhotos } from "./timeline-model.js";
+import { ageInMonths, ageText, dayLabel, groupTimeline, isPlainWatering, isRun, mergeEntries, monthLabel, rangeLabel, timelineParts, timelinePhotos } from "./timeline-model.js";
 import type { TimelineDay, TimelineRun } from "./timeline-model.js";
 import type { CareEvent } from "./types.js";
 
@@ -109,5 +109,28 @@ describe("timeline dates", () => {
   it("shows the recorded wall-clock time as Home Assistant's time format asks", () => {
     expect(ENGLISH.recordedTime("2026-12-05T14:05:00+01:00")).toMatch(/^2:05\sPM$/);
     expect(createLocalizer({ language: "en", locale: { language: "en", time_format: "24" } as never }).recordedTime("2026-12-05T14:05:00-08:00")).toBe("14:05");
+  });
+});
+
+describe("the months of a wide timeline", () => {
+  const photo = (date: string) => entry(date, { photos: [`p${date}`] });
+
+  it("puts the photos of a month first and everything else after them, each newest first", () => {
+    const events = [photo("2026-12-09"), entry("2026-12-08"), photo("2026-12-07"), entry("2026-12-06"), entry("2026-10-05")];
+    const months = timelineParts(events);
+    expect(months.map(m => [m.period, m.photos.map(e => e.local_date), m.small.map(d => day(d).date)])).toEqual([
+      ["2026-12", ["2026-12-09", "2026-12-07"], ["2026-12-08", "2026-12-06"]], ["2026-10", [], ["2026-10-05"]]]);
+  });
+
+  it("puts the photos of a year together for one plant", () => {
+    const years = timelineParts([photo("2026-12-09"), entry("2026-11-02"), photo("2026-03-01"), entry("2026-02-01"), photo("2024-05-01")], "year");
+    expect(years.map(y => [y.period, y.photos.map(e => e.local_date), y.small.map(d => day(d).date)])).toEqual([
+      ["2026", ["2026-12-09", "2026-03-01"], ["2026-11-02", "2026-02-01"]], ["2024", ["2024-05-01"], []]]);
+  });
+
+  it("merges waterings into one range across a day that only has a photo", () => {
+    const [month] = timelineParts([water("2026-12-09"), photo("2026-12-08"), water("2026-12-07")]);
+    expect(month!.small).toHaveLength(1);
+    expect(isRun(month!.small[0]!) && month!.small[0]!.run.map(d => d.date)).toEqual(["2026-12-09", "2026-12-07"]);
   });
 });

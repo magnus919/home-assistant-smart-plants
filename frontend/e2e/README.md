@@ -38,6 +38,7 @@ conflicts, lost responses and delays.
 | `plant-page.spec.ts` | Plant page tabs and header |
 | `care-plan.spec.ts` | Care tasks, reading tasks, rest period |
 | `snooze.spec.ts` | Snooze dialogs and chips |
+| `overlay-back.spec.ts` | Back in the browser with the care form, photo review, crop editor or photo viewer open; messages inside the viewer |
 | `winter.spec.ts` | Winter values: dormant storage hint, editor, header chip and Settings card |
 | `notifications.spec.ts` | Notifications dialog |
 | `automations.spec.ts` | Automations card |

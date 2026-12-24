@@ -21,7 +21,8 @@ import { photoCount } from "../care-photos.js";
 import "../components/sp-photo-viewer.js";
 import type { ViewerItem } from "../components/sp-photo-viewer.js";
 import { renderCareTimeline, timelineStyles } from "./care-timeline.js";
-import { ageText, timelinePhotos } from "../timeline-model.js";
+import { TimelineWidth } from "../timeline-width.js";
+import { ageLabel, ageText, timelinePhotos } from "../timeline-model.js";
 import type { ArchivedPlantSummary, ArchivedPlantView, CareEvent, HomeAssistantLike, PhotoMeta, PhotoSize, PlantRecord, RestoreCheck } from "../types.js";
 import { photoQueue } from "../photo-queue.js";
 import { inputMaxLength, withinChars } from "../text.js";
@@ -102,6 +103,7 @@ export class SmartPlantsArchive extends LitElement {
   // How many plants are retired. When it changes (a plant was retired,
   // restored or deleted, maybe in another browser), the list is read again.
   @property({ attribute: false }) public archivedCount = 0;
+  private readonly _timelineWidth = new TimelineWidth(this);
   @state() private _list: ArchivedPlantSummary[] | null = null;
   @state() private _detail: ArchivedPlantView | null = null;
   @state() private _error = "";
@@ -300,7 +302,7 @@ export class SmartPlantsArchive extends LitElement {
           aria-pressed=${timeline === (filter === "photos") ? "true" : "false"} @click=${() => { this._careFilter = filter; }}>${filter === "all" ? l.t("care.filter_all") : l.t("care_photos.filter")}</button>`)}</div>
           <p class="small muted">${tally}</p></div>`
         : tally ? html`<p class="small muted card-b">${tally}</p>` : nothing}
-        ${timeline ? renderCareTimeline({ l, hass: this.hass, plantId: plant.id, events: plant.events.filter(event => photoCount(event) > 0), photos: plant.care_photos ?? {}, acquiredAt: plant.acquired_at,
+        ${timeline ? renderCareTimeline({ l, columns: this._timelineWidth.columns, years: true, hass: this.hass, plantId: plant.id, events: plant.events.filter(event => photoCount(event) > 0), photos: plant.care_photos ?? {}, acquiredAt: plant.acquired_at,
           title: event => l.t(`care_kind.${event.kind}`), level: 4, onOpen: (event, photoId, trigger) => this._openTimeline(plant, event, photoId, trigger) })
         : plant.events.length ? html`<ul class="list" aria-label=${l.t("care.events_label")}>${plant.events.map(event => {
           const extra = careDetails(l, event, fieldLabel);
@@ -317,7 +319,7 @@ export class SmartPlantsArchive extends LitElement {
   }
   // The photos of the timeline in viewer order.
   private _timelineItems(plant: ArchivedPlantView): ViewerItem[] {
-    return timelinePhotos(plant.events).map(({ event, photoId }) => ({ event, photoId, kind: this.l.t(`care_kind.${event.kind}`), age: ageText(this.l, plant.acquired_at, event.local_date) }));
+    return timelinePhotos(plant.events).map(({ event, photoId }) => ({ event, photoId, kind: this.l.t(`care_kind.${event.kind}`), age: ageText(this.l, plant.acquired_at, event.local_date), ageLabel: ageLabel(this.l, plant.acquired_at, event.local_date) }));
   }
   private _openTimeline(plant: ArchivedPlantView, event: CareEvent, photoId: string, trigger: HTMLElement): void {
     const index = this._timelineItems(plant).findIndex(item => item.event.id === event.id && item.photoId === photoId);
@@ -330,12 +332,12 @@ export class SmartPlantsArchive extends LitElement {
     const items = viewer.timeline ? this._timelineItems(plant) : null;
     const event = viewer.timeline ? undefined : plant.events.find(item => item.id === viewer.eventId);
     if (items ? !items.length : !event) return nothing;
-    return html`<sp-photo-viewer .hass=${this.hass} .l=${this.l} .plantId=${plant.id} .plantName=${plant.name} .event=${event ?? null} .items=${items} .kind=${event ? this.l.t(`care_kind.${event.kind}`) : ""}
+    return html`<sp-photo-viewer .hass=${this.hass} .from=${this._viewerReturn} .l=${this.l} .plantId=${plant.id} .plantName=${plant.name} .event=${event ?? null} .items=${items} .kind=${event ? this.l.t(`care_kind.${event.kind}`) : ""}
       .photos=${plant.care_photos ?? {}} .index=${viewer.index} readOnly @viewer-close=${(e: CustomEvent<{ photoId: string | null }>) => {
         this._viewer = null; const target = this._viewerReturn; this._viewerReturn = null;
         const photoId = items ? e.detail?.photoId : null;
         void this.updateComplete.then(() => {
-          const shown = photoId ? this.renderRoot.querySelector<HTMLElement>(`.tl [data-photo="${CSS.escape(photoId)}"]`) : null;
+          const shown = photoId ? this.renderRoot?.querySelector<HTMLElement>(`.tl [data-photo="${photoId}"]`) : null;
           (shown ?? (target?.isConnected ? target : null))?.focus();
         });
       }}></sp-photo-viewer>`;

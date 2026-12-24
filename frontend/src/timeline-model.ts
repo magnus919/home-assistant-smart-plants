@@ -39,9 +39,11 @@ export function isPlainWatering(event: CareEvent): boolean {
 // Groups entries (newest first, as the care history holds them) by month
 // and by the day they were recorded on. Folding only helps while more than
 // one kind is shown: a day's plain waterings then become one row, and days
-// with nothing else in a row merge into one range.
-export function groupTimeline(events: readonly CareEvent[]): TimelineMonth[] {
-  const fold = new Set(events.map(event => event.kind)).size > 1;
+// with nothing else in a row merge into one range. A timeline that loads page
+// by page says itself whether it folds: a later page must not fold the rows
+// already on the screen.
+const foldsWaterings = (events: readonly CareEvent[]): boolean => new Set(events.map(event => event.kind)).size > 1;
+export function groupTimeline(events: readonly CareEvent[], fold = foldsWaterings(events)): TimelineMonth[] {
   const months = new Map<string, Map<string, CareEvent[]>>();
   for (const event of byDay(events)) {
     const date = event.local_date;
@@ -76,7 +78,7 @@ export function byDay(events: readonly CareEvent[]): CareEvent[] {
 }
 
 // Entries of a further page added to the ones already loaded, each once.
-export function mergeEntries(loaded: readonly CareEvent[], page: readonly CareEvent[]): CareEvent[] {
+export function mergeEntries<T extends CareEvent>(loaded: readonly T[], page: readonly T[]): T[] {
   const seen = new Set(loaded.map(event => event.id));
   return [...loaded, ...page.filter(event => !seen.has(event.id) && seen.add(event.id))];
 }
@@ -100,6 +102,13 @@ export function ageText(l: Localizer, acquiredAt: string | null | undefined, dat
   if (!years) return l.t("timeline.age_months", { months: rest });
   if (!rest) return l.t("timeline.age_years", { years });
   return l.t("timeline.age", { years, months: rest });
+}
+
+// What was used and where, without field names: "Liquid fertilizer · 5 mL".
+export function detailsOf(l: Localizer, event: CareEvent): string[] {
+  const { note: _note, text: _text, amount, unit, ...rest } = event.payload;
+  const quantity = [typeof amount === "number" ? l.number(amount) : amount, unit].filter(Boolean).join(" ");
+  return [...Object.values(rest).filter(value => value !== null && value !== "").map(String), ...quantity ? [quantity] : []];
 }
 
 // A photo as the viewer pages through a timeline.
@@ -126,4 +135,64 @@ export function rangeLabel(l: Localizer, run: TimelineRun): string {
   if (newest === oldest) return dayLabel(l, newest);
   const short = { day: "numeric", month: "short" } as const;
   return l.t("timeline.range", { from: l.calendar(oldest, short), to: l.calendar(newest, short) });
+}
+
+// The age in full words for screen readers: "1 year, 3 months", "less than
+// a month"; "" when the age isn't known.
+export function ageLabel(l: Localizer, acquiredAt: string | null | undefined, date: string): string {
+  const months = ageInMonths(acquiredAt, date);
+  if (months === null) return "";
+  const years = Math.floor(months / 12); const rest = months % 12;
+  if (!years && !rest) return l.t("timeline.age_new_long");
+  const y = years ? l.tn(years, "archive.years_one", "archive.years_other") : "";
+  const m = rest ? l.tn(rest, "archive.months_one", "archive.months_other") : "";
+  return y && m ? l.t("archive.duration_both", { years: y, months: m }) : y || m;
+}
+
+// What the filter of the timeline page is set to. Waterings without a photo
+// are by far the most entries and would bury everything else, so they show
+// only once someone asks for them.
+export interface TimelineFilter {
+  hidden: ReadonlySet<CareEvent["kind"]>;
+  plainWaterings: boolean;
+  photos: boolean;
+}
+export const FILTER_AT_FIRST: TimelineFilter = { hidden: new Set(), plainWaterings: false, photos: false };
+
+// How far the filter is from how it starts, for the count on its button: the
+// kinds switched off, of those that occur, waterings without photos, and
+// "Only entries with photos", which leaves those out again.
+export function activeFilters(filter: TimelineFilter, available: readonly CareEvent["kind"][]): number {
+  const waterings = filter.plainWaterings && !filter.photos && !filter.hidden.has("watering") && available.includes("watering");
+  return available.filter(kind => filter.hidden.has(kind)).length + (waterings ? 1 : 0) + (filter.photos ? 1 : 0);
+}
+
+// "Aloe 2×, Fern" for the plain waterings of several plants, in the order
+// the plants first occur.
+export function wateringsByPlant(events: readonly CareEvent[], nameOf: (event: CareEvent) => string): string {
+  const counts = new Map<string, number>();
+  for (const event of events) { const name = nameOf(event); counts.set(name, (counts.get(name) ?? 0) + 1); }
+  return [...counts].map(([name, count]) => count > 1 ? `${name} ${count}×` : name).join(", ");
+}
+
+// A month, or a year, of a wide timeline: the entries with photos, which
+// stand in a grid, and below them everything else. Each part is newest first.
+export interface TimelineParts {
+  // YYYY-MM or YYYY.
+  period: string;
+  photos: CareEvent[];
+  small: (TimelineDay | TimelineRun)[];
+}
+
+export function timelineParts(events: readonly CareEvent[], by: "month" | "year" = "month", fold = foldsWaterings(events)): TimelineParts[] {
+  const periodOf = (date: string) => date.slice(0, by === "year" ? 4 : 7);
+  const parts = new Map<string, TimelineParts>();
+  for (const event of byDay(events)) {
+    const period = periodOf(event.local_date);
+    let part = parts.get(period);
+    if (!part) { part = { period, photos: [], small: [] }; parts.set(period, part); }
+    if (event.photos?.length) part.photos.push(event);
+  }
+  for (const { month, days } of groupTimeline(events.filter(event => !event.photos?.length), fold)) parts.get(periodOf(month))!.small.push(...days);
+  return [...parts.values()];
 }

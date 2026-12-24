@@ -1,5 +1,6 @@
 import { LitElement, css, html, unsafeCSS } from "lit";
 import { property } from "lit/decorators.js";
+import { HistoryLayer } from "../history-layer.js";
 import { reducedMotion } from "./motion.js";
 
 // Where the care form opens as a bottom sheet instead of a dialog: phones,
@@ -10,7 +11,7 @@ export function sheetLayout(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(SHEET_MEDIA).matches;
 }
 
-export type SheetCloseVia = "escape" | "backdrop" | "button" | "swipe";
+export type SheetCloseVia = "escape" | "backdrop" | "button" | "swipe" | "back";
 export interface SheetCloseDetail { via: SheetCloseVia }
 
 // How far a swipe down must go, or how fast, to close the sheet.
@@ -25,12 +26,14 @@ const FOCUSABLE = "button, input:not([type=hidden]), select, textarea, a[href], 
 // default slot scrolls, and the footer slot stays at the bottom, above the
 // on-screen keyboard. The `overlay` slot covers the frame, for a question
 // such as "Discard?".
-// Escape, a tap on the backdrop, the close button and a swipe down on the
-// sheet's top ask to close with `sheet-close-request`; the page decides.
+// Escape, a tap on the backdrop, the close button, a swipe down on the
+// sheet's top and Back in the browser ask to close with
+// `sheet-close-request`; the page decides.
 // While `locked`, the close button is disabled and a swipe springs back.
 // The browser may close the dialog by itself, for example after Escape was
 // pressed several times in a row; it is opened again at once and asks to
-// close like Escape does, so the page still decides.
+// close like Escape does, so the page still decides. The cancel event before
+// it can't be refused and is left out: the page would be asked twice.
 export class SpCareSheet extends LitElement {
   static styles = css`
     :host { display: contents; }
@@ -76,6 +79,7 @@ export class SpCareSheet extends LitElement {
   @property({ type: Boolean, reflect: true }) public locked = false;
   @property({ type: Boolean, reflect: true }) public dropping = false;
 
+  protected readonly historyLayer = new HistoryLayer(this, () => this._request("back"));
   private _drag: { id: number; y: number; dy: number; t: number } | null = null;
   // Whether the press began on the backdrop: a text selection dragged out of
   // a field ends there too, and must not close the form.
@@ -182,7 +186,7 @@ export class SpCareSheet extends LitElement {
   }
 
   protected render() {
-    return html`<dialog aria-label=${this.label} @cancel=${(e: Event) => { e.preventDefault(); this._request("escape"); }} @close=${() => this._closed()}
+    return html`<dialog aria-label=${this.label} @cancel=${(e: Event) => { e.preventDefault(); if (e.cancelable) this._request("escape"); }} @close=${() => this._closed()}
         @pointerdown=${(e: PointerEvent) => { this._pressOnBackdrop = e.target === e.currentTarget; }}
         @click=${(e: MouseEvent) => { const backdrop = this._pressOnBackdrop && e.target === e.currentTarget; this._pressOnBackdrop = false; if (backdrop) this._request("backdrop"); }}
         @focusin=${(e: FocusEvent) => { this._lastFocus = e.composedPath()[0] as HTMLElement; }} @keydown=${(e: KeyboardEvent) => this._keydown(e)}>

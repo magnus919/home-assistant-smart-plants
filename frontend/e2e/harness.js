@@ -37,7 +37,7 @@ const entity = (n, id) => ({ id: uuid(n), entity_id: id, device_id: null, unique
 const sensor = (id, value, attributes) => ({ entity_id: id, state: value, attributes, last_updated: now });
 const unavailable = { computed_percent: null, health_score: null, needs_water: null, too_wet: null, sensor_stale: false, computed_available: false, reasons: ["No valid primary moisture source."] };
 const state = {
-  plants: [], messages: [], requests: [], unexpected: [],
+  plants: [], messages: [], requests: [], unexpected: [], timelineRequests: [], timelineFail: 0,
   areas: [{ area_id: "office", name: "Office" }, { area_id: "garden", name: "Garden" }],
   // Office sensors carry their own area, as Home Assistant's entity registry reports it.
   entities: [{ ...entity(101, "sensor.soil"), area_id: "office" }, entity(102, "sensor.backup"), entity(103, "sensor.metadata_free"), { ...entity(104, "sensor.living_temp"), area_id: "office" }, entity(105, "sensor.pot_battery")],
@@ -350,6 +350,31 @@ state.seedTimeline = () => {
     { schema_version: 2, id: uuid(952), kind: "note", provenance: "manual", task_id: null, occurred_at: note, local_date: note.slice(0, 10), created_at: note, updated_at: note, payload: { text: "A new leaf unfurls" }, photos: [carePhotoId(3)] });
 };
 if (params.has("timeline")) state.seedTimeline();
+// Opt-in care timeline across plants, on top of the timeline seed: a pruning
+// with a photo on the second plant, plain waterings of two plants on one day,
+// and a retired plant whose repotting has a photo.
+const careEvent = (id, kind, at, payload, photos) => ({ schema_version: 2, id, kind, provenance: "manual", task_id: null, occurred_at: at, local_date: at.slice(0, 10), created_at: at, updated_at: at, payload, ...photos ? { photos } : {} });
+const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
+state.seedGlobalTimeline = () => {
+  state.carePhotos[carePhotoId(4)] = careMeta(4); state.carePhotos[carePhotoId(5)] = careMeta(5);
+  state.plants[1].care_events.push(careEvent(uuid(960), "pruning", daysAgo(5), { part: null, note: "Cut back the brown fronds" }, [carePhotoId(4)]));
+  state.plants[0].care_events.push(careEvent(uuid(961), "watering", daysAgo(3), { note: null }), careEvent(uuid(962), "watering", new Date(Date.parse(daysAgo(3)) + 60000).toISOString().replace(/\.\d+Z$/, "Z"), { note: null }));
+  state.plants[1].care_events.push(careEvent(uuid(963), "watering", new Date(Date.parse(daysAgo(3)) + 120000).toISOString().replace(/\.\d+Z$/, "Z"), { note: null }));
+  const retiredAt = daysAgo(15);
+  state.archived.push({ id: uuid(70), revision: 3, name: "Old Basil", created_at: daysAgo(700), acquired_at: daysAgo(600), archived_at: retiredAt, species: null, category: "Herb", image: null, area_name: "Kitchen",
+    placement: null, tags: [], sources: {}, events: [lifecycleNote("retired-basil", "Retired", retiredAt), careEvent(uuid(964), "repotting", daysAgo(20), { container: null, medium: null, note: "Last repotting" }, [carePhotoId(5)])],
+    summary: { watering_count: 0, last_watered_at: null, last_watered_local_date: null } });
+};
+if (params.has("globaltimeline")) state.seedGlobalTimeline();
+// Opt-in long timeline: 60 notes with a photo each on the second plant, a
+// day apart, for paging.
+state.seedTimelinePages = () => {
+  for (let i = 0; i < 60; i++) {
+    const id = carePhotoId(100 + i); state.carePhotos[id] = careMeta(100 + i);
+    state.plants[1].care_events.push(careEvent(uuid(1300 + i), "note", daysAgo(50 + i), { text: `Growth note ${i + 1}` }, [id]));
+  }
+};
+if (params.has("timelinepages")) state.seedTimelinePages();
 // Opt-in long care history for the first plant: 24 waterings a day apart
 // and one older note, for "Show older".
 state.seedManyCare = () => {
@@ -449,7 +474,8 @@ async function respond(message) {
   switch (message.type) {
     case "smart_plants/panel/info": return { ...state.carePhotoLimits ? { care_photo_limits: copy(state.carePhotoLimits) } : {}, api_version: 1, schema_version: 1, providers: [{ provider: "manual", available: true, search_supported: false }, { provider: "openplantbook", available: state.providerAvailable, search_supported: true }] };
     // Like the backend, the list leaves the care history to care/list.
-    case "smart_plants/plants/list": return { plants: copy(state.plants).map(({ care_events: _history, ...p }) => p), archived_count: state.archived.length, photo_meta: copy(state.photoMeta) };
+    case "smart_plants/plants/list": return { plants: copy(state.plants).map(({ care_events: _history, ...p }) => p), archived_count: state.archived.length, photo_meta: copy(state.photoMeta),
+      has_care_photos: [...state.plants.flatMap(v => v.care_events ?? []), ...state.archived.flatMap(r => r.events)].some(e => e.photos?.length) };
     case "smart_plants/plants/archive": {
       const at = new Date().toISOString(); const device = state.devices.find(d => d.identifiers[0][1] === p.id);
       const area = state.areas.find(a => a.area_id === device?.area_id)?.name ?? null;
@@ -506,6 +532,25 @@ async function respond(message) {
       const waterings = events.filter(e => e.kind === "watering");
       const care_photos = Object.fromEntries(events.flatMap(e => e.photos ?? []).filter(id => state.carePhotos[id]).map(id => [id, copy(state.carePhotos[id])]));
       return { revision: p.revision, events, summary: { watering_count: waterings.length, last_watered_at: waterings[0]?.occurred_at ?? null, last_watered_local_date: waterings[0]?.local_date ?? null }, care_photos };
+    }
+    // Pages of the care entries of live and retired plants, newest first,
+    // with a keyset cursor like the backend's.
+    case "smart_plants/care/timeline": {
+      state.timelineRequests.push(copy(message));
+      if (state.timelineFail > 0) { state.timelineFail--; reject("unknown_error"); }
+      let scope = [...state.plants.map(v => ({ id: v.id, retired: false, events: v.care_events ?? [] })), ...state.archived.map(r => ({ id: r.id, retired: true, events: r.events }))];
+      if (message.plant_id) { scope = scope.filter(v => v.id === message.plant_id); if (!scope.length) reject("not_found"); }
+      const all = scope.flatMap(v => v.events.map(e => ({ ...copy(e), plant_id: v.id, retired: v.retired })))
+        .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || a.id.localeCompare(b.id));
+      const facets = message.cursor ? null : { kinds: [...new Set(all.map(e => e.kind))], has_photos: all.some(e => e.photos?.length) };
+      let list = all.filter(e => (!message.kinds || message.kinds.includes(e.kind)) && (e.photos?.length || !(message.with_photos || message.photo_kinds?.includes(e.kind))));
+      if (message.cursor) {
+        const [at, id] = message.cursor.split("|"); const t = Date.parse(at);
+        list = list.filter(e => Date.parse(e.occurred_at) < t || (Date.parse(e.occurred_at) === t && e.id > id));
+      }
+      const limit = message.limit ?? 50; const page = list.slice(0, limit); const last = page.at(-1);
+      const care_photos = Object.fromEntries(page.flatMap(e => e.photos ?? []).filter(id => state.carePhotos[id]).map(id => [id, copy(state.carePhotos[id])]));
+      return { events: page, care_photos, next_cursor: list.length > limit && last ? `${new Date(Date.parse(last.occurred_at)).toISOString()}|${last.id}` : null, facets };
     }
     case "smart_plants/care/add_watering":
     case "smart_plants/care/add": {
