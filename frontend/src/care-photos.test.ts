@@ -711,29 +711,42 @@ describe("the care timeline", () => {
     let remaining = [hex(2)];
     vi.stubGlobal("confirm", vi.fn(() => true));
     const { panel, plant } = await openTimeline();
+    const toasts: string[] = []; panel.addEventListener("hass-notification", e => toasts.push((e as CustomEvent<{ message: string }>).detail.message));
+    let fail = true;
     vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
       if (init?.method !== "DELETE") return new Promise<Response>(() => undefined);
+      if (fail) { fail = false; return Promise.resolve(Response.json({ error: { code: "storage_failed" } }, { status: 500 })); }
       const event = remaining.length ? careEvent({ photos: remaining }) : careEvent();
       plant.revision++;
       return Promise.resolve(Response.json({ plant: { ...structuredClone(sample), revision: plant.revision, care_events: [event] }, event, care_photos: {} }));
     }));
     root(panel).querySelectorAll<HTMLButtonElement>(".tl-photos button")[0]!.click(); await settle(panel);
     let viewer = root(panel).querySelector("sp-photo-viewer")!; await settle(viewer);
-    plant.care_events = [careEvent({ photos: remaining }), ...events().slice(1)];
+    // A removal that failed says so inside the viewer, which covers the page.
+    viewer.dispatchEvent(new CustomEvent("photo-remove", { detail: { eventId: EVENT_ID, photoId: hex(1) }, bubbles: true, composed: true }));
+    await flush(); await settle(panel); await settle(viewer);
+    expect(viewer.shadowRoot!.querySelector("[role=alert]")?.textContent).toBeTruthy();
+    const { photos: _gone, ...note } = events()[2]!;
+    plant.care_events = [careEvent({ photos: remaining }), events()[1]!, note];
     viewer.dispatchEvent(new CustomEvent("photo-remove", { detail: { eventId: EVENT_ID, photoId: hex(1) }, bubbles: true, composed: true }));
     await flush(); await settle(panel); await settle(panel);
     viewer = root(panel).querySelector("sp-photo-viewer")!;
     expect(viewer).not.toBeNull(); await settle(viewer);
-    expect(viewer.shadowRoot!.querySelector(".position")?.textContent).toBe("Photo 1 of 2");
+    expect(viewer.shadowRoot!.querySelector(".position")?.textContent).toBe("Photo 1 of 1");
+    // So does the confirmation, not Home Assistant's toast behind it.
+    expect(viewer.shadowRoot!.querySelector("[role=status]")?.textContent?.trim()).toBe("Photo removed");
+    expect(viewer.shadowRoot!.querySelector("[role=alert]")).toBeNull();
+    expect(toasts).toEqual([]);
     // Every photo gone: the list returns and focus goes to the care heading.
     remaining = [];
-    const { photos: _gone, ...note } = events()[2]!;
     plant.care_events = [careEvent(), events()[1]!, note];
     viewer.dispatchEvent(new CustomEvent("photo-remove", { detail: { eventId: EVENT_ID, photoId: hex(2) }, bubbles: true, composed: true }));
     await flush(); await settle(panel); await settle(panel);
     expect(root(panel).querySelector("sp-photo-viewer")).toBeNull();
     expect(root(panel).querySelector(".care-history .tl")).toBeNull();
     expect(root(panel).activeElement?.id).toBe("care-heading");
+    // The viewer is gone, so the toast says it.
+    expect(toasts).toEqual(["Photo removed"]);
   });
 });
 

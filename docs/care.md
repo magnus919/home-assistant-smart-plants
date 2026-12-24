@@ -10,7 +10,8 @@ over the page: on a phone as a sheet from the bottom, on a computer as a dialog.
 type, set the date and time (not in the future), add details and select **Log care**. The
 form closes, and the new entry is highlighted for a moment in **Care history**.
 
-The form closes with the close button, **Esc**, a tap beside it or, on a phone, a swipe down.
+The form closes with the close button, **Esc**, a tap beside it, Back in the browser
+(on Android also the back gesture) or, on a phone, a swipe down.
 If you changed something, it asks **Discard?** first. Closed without saving, the page goes back
 to the tab you opened the form from. While an entry or its photos are being saved, the form
 stays open. Errors show right above the save button. If the plant changed elsewhere in the
@@ -60,7 +61,8 @@ Home Assistant and says when one is reached.
   photos first open full screen, one after another by swiping or with the small previews below.
   The crop button at the top right opens the crop editor for the photo shown; **Add** puts the
   photos into the form, and the close button at the top left discards them. Tap a photo in the
-  form that isn't uploaded yet to open it again, with **Done**. On a computer, photos go straight
+  form that isn't uploaded yet to open it again, with **Done**. **Esc**, Back in the browser and
+  Android's back gesture ask before they discard new photos. On a computer, photos go straight
   into the form; point at a photo, or move to it with Tab, to show its crop button at the bottom
   left. In the editor the frame stays in place: pinch or use the mouse wheel to zoom the photo,
   drag it to move it, and drag a corner to resize the frame. **Free**, **1:1**, **4:3** and
@@ -68,9 +70,9 @@ Home Assistant and says when one is reached.
   the whole photo again. Next to **Apply** the editor shows the size the photo is stored at:
   the cut-out, at most 1,600 pixels on its longer side. With the keyboard,
   the arrow keys move the frame or a selected corner (with Shift in larger steps), plus and
-  minus zoom, and **Esc** cancels. The crop is cut from the original photo in the browser, so it
-  is as sharp as the original allows; until it is ready the photo shows a seedling and **Log
-  care** waits. Photos are cropped one after another in the background; if a crop can't be
+  minus zoom, and **Esc** or Back in the browser cancels. The crop is cut from the original
+  photo in the browser, so it is as sharp as the original allows; until it is ready
+  the photo shows a seedling and **Log care** waits. Photos are cropped one after another in the background; if a crop can't be
   made, the photo stays as it was and the form says so. Saved photos can't be cropped.
 - **Add photos later:** the entry's **⋮** menu has **Add photos**. It opens the entry in the form
   with its photos.
@@ -80,8 +82,8 @@ Home Assistant and says when one is reached.
 - **View photos:** entries with photos show thumbnails in **Care history**. In **Recent care** on
   the **Overview** tab, each entry with photos shows its first photo, with "+N" when it has more.
   A thumbnail opens the photos of that entry full screen:
-  previous and next by button, arrow keys or swiping, **Esc** closes. **⋮** > **Download** saves
-  the photo. The chip **With photos** shows only entries with photos, as a timeline (see
+  previous and next by button, arrow keys or swiping; **Esc** or Back in the browser
+  closes. **⋮** > **Download** saves the photo. The chip **With photos** shows only entries with photos, as a timeline (see
   [Care timeline](#care-timeline)).
 - **Notes:** a note with a photo needs no text. A new note without text is saved together with
   its first photo, so if that photo can't be uploaded, no note is saved and the form keeps
@@ -119,9 +121,9 @@ another chip goes back to the list. Plants without photos show no chip and no ti
 - **View photos:** a photo opens the viewer, which pages through every photo of the timeline,
   newest entry first, by button, arrow keys, **Home**, **End** or swiping. Below the photo it shows
   the plant's age that day, what was used, the note, and a strip of all photos; select one to jump
-  to it. **⋮** > **Remove photo** keeps the viewer open on the next photo. When the plant's last photo is
-  removed, the history shows the list again. **Esc** closes the viewer and returns to the photo
-  shown last.
+  to it. **⋮** > **Remove photo** keeps the viewer open on the next photo. When the plant's last
+  photo is removed, the history shows the list again. **Esc** or Back in the browser closes the
+  viewer and returns to the photo shown last.
 - **Retired plants:** the timeline is read-only, without **⋮** on the entries and without
   **Remove photo** in the viewer.
 
@@ -139,8 +141,8 @@ Retired plants are included until you delete them for good; on a phone their ent
   entries with photos**. At first everything shows except waterings without a photo; tick
   **Waterings without photos** to add them, or untick **Watering** to leave out all waterings. A
   change applies at once, and the number on the button says how many settings differ from how it
-  starts; **Reset** goes back to that. The plant and the filters stay as picked until the page is
-  loaded again.
+  starts; **Reset** goes back to that. On a phone the filter is a sheet, which Back closes too.
+  The plant and the filters stay as picked until the page is loaded again.
 - **Only waterings without photos so far:** the page says so and offers **Show waterings**.
 - **Entries without a photo** stay small: the plant, the kind of care, what was used, and the note.
 - **Waterings:** while other kinds show too, waterings without a note or photo share one line per
@@ -152,7 +154,8 @@ Retired plants are included until you delete them for good; on a phone their ent
   leads back to the overview.
 - **Older entries** load while you scroll, 50 at a time, or with **Show older**.
 - **View photos:** the viewer pages through the photos of all plants shown, names the plant of
-  each, and loads older ones at the end. It offers **Download** only.
+  each, and loads older ones at the end. It offers **Download** only. Back in the browser closes
+  it and returns to the timeline.
 
 The timeline is read again when you open it or go back to it, when the connection comes back, and
 when you return to the browser tab after a minute or more. Care logged elsewhere meanwhile doesn't

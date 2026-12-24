@@ -9,6 +9,7 @@ import {
   stateFor, toPhoto, turned, turnedSize, wholeState, withAspect, zoomed,
 } from "../crop-geometry.js";
 import type { Corner, CropAspect, CropState, PhotoCrop, Point, Rect, Size, View } from "../crop-geometry.js";
+import { HistoryLayer } from "../history-layer.js";
 import { reducedMotion } from "./motion.js";
 import { srOnly } from "./shared-styles.js";
 
@@ -39,7 +40,7 @@ const CORNER_LABELS: Record<Corner, MessageKey> = { nw: "photo_crop.corner_nw", 
 // which then centres again. The aspect chips (free, 1:1, 4:3, 3:4) choose the
 // largest frame of that shape around the old centre; Rotate turns the photo a
 // quarter. Keyboard: the arrow keys move the frame or a focused corner, plus
-// and minus zoom, Escape cancels, and Tab stays inside. Shows the working
+// and minus zoom, Escape and Back in the browser cancel, and Tab stays inside. Shows the working
 // copy; the result is a crop as fractions of the turned photo, sent with
 // `crop-apply` (null for the whole photo), or `crop-cancel`. The page removes
 // the element and returns focus.
@@ -135,6 +136,7 @@ export class SpPhotoCrop extends LitElement {
   // Set while the editor closes its own dialog. The browser may also close
   // it by itself (Escape pressed several times), which counts as Cancel.
   private _closing = false;
+  protected readonly historyLayer = new HistoryLayer(this, () => this._close("crop-cancel"));
 
   // The working copy's size as decoded, and as turned now.
   private get _size(): Size { return { width: this.work?.width ?? 1, height: this.work?.height ?? 1 }; }

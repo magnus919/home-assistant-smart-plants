@@ -40,6 +40,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with its seconds and time zone. The entry could move to another day before.
 - Photos load and upload again after the panel was open in a background tab for a long time,
   instead of failing because the sign-in had expired.
+- Back in the browser and Android's back gesture close the open care form, photo review, crop
+  editor or photo viewer, and on a phone the care timeline's filter, instead of leaving the page.
+  Unsaved text and photos are only dropped after a question, and a running upload goes on.
+- **Photo removed**, and errors such as a photo that can't be removed or a lost connection, show
+  inside the photo viewer while it is open. They were hidden behind it.
 
 ## [0.21.0] - 2026-12-22
 

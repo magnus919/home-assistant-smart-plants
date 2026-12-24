@@ -301,6 +301,15 @@ export class SmartPlantsTimeline extends LitElement {
     this._retiredRead = this._loadRetired(); void this._loadFirst(this._events.length);
   }
 
+  // Another page is about to show, for example after Back over several entries:
+  // an open photo or filter must not stay behind, where the page no longer
+  // renders and its dialog would keep blocking the panel.
+  public leave(): void {
+    if (!this._viewer && !this._filterOpen) return;
+    this._viewer = null; this._viewerReturn = null; this._filterOpen = false;
+    this.performUpdate();
+  }
+
   // The page shows again after a plant opened from it: at the entry it was
   // opened from, as far down the screen as before, and with the entries read
   // again for changes made on the plant. Without an entry it only reads.

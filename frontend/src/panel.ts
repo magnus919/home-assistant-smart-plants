@@ -575,6 +575,8 @@ export class SmartPlantsPanel extends LitElement {
     this._syncRelated();
     this._syncNotifications();
     this._fadeLoaded(changed);
+    // The page's error line is behind the open photo viewer, which shows it too.
+    if (changed.has("_error")) this._photoViewer()?.notify(this._error, true);
     const dialog = this.shadowRoot?.querySelector("dialog");
     let active: Element | null | undefined = null;
     // Some DOM implementations throw when the focused element was just removed, for example by a tab switch.
@@ -1033,6 +1035,7 @@ export class SmartPlantsPanel extends LitElement {
     const origin = this._timelineOrigin;
     const behind = !!origin && (view.kind === "detail" || view.kind === "archive" ? view.plantId === origin.plantId : view.kind === "notifications" ? view.from === origin.plantId : view.kind === "list" && force);
     if (!behind) this._timelineOrigin = null;
+    if (view.kind !== "timeline" && this._view.kind === "timeline") this.shadowRoot?.querySelector("smart-plants-timeline")?.leave();
     this._timelineKept = view.kind === "timeline" || (behind && this._timelineKept);
     this._context++; this._closeDialog(); this._formBusy = false; this._notificationsOpen = false; this._notificationsReturn = null;
     if (view.kind !== "detail") this._resetCarePhotos();
@@ -1184,8 +1187,20 @@ export class SmartPlantsPanel extends LitElement {
     history.pushState(data, "", path);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
-  // Shows Home Assistant's toast, with an optional action such as Undo.
+  // The open photo viewer: the plant's, or the one inside the care timeline's
+  // or a retired plant's page.
+  private _photoViewer(): HTMLElementTagNameMap["sp-photo-viewer"] | null {
+    const root = this.shadowRoot;
+    const pages = [this, ...root?.querySelectorAll("smart-plants-timeline, smart-plants-archive") ?? []];
+    return pages.map(page => page.shadowRoot?.querySelector("sp-photo-viewer")).find(viewer => viewer) ?? null;
+  }
+  // Shows Home Assistant's toast, with an optional action such as Undo. The
+  // toast would be behind the open photo viewer, so the viewer says it; only
+  // an action still needs the toast.
   private _toast(message: string, action?: { text: string; action: () => void }): void {
+    const viewer = this._photoViewer();
+    viewer?.notify(message);
+    if (viewer && !action) return;
     this.dispatchEvent(new CustomEvent("hass-notification", { bubbles: true, composed: true, detail: { message, duration: action ? 8000 : 4000, ...(action ? { action } : {}) } }));
   }
   private _openFromOverview(detail: OpenPlantDetail, force = false): void {
@@ -1896,13 +1911,20 @@ export class SmartPlantsPanel extends LitElement {
   // The viewer closes once the entry has no photo left.
   private async _removeCarePhoto(plantId: string, detail: PhotoRemoveDetail): Promise<void> {
     const hass = this.hass; if (!hass) return;
-    let remaining = -1;
+    let remaining = -1; let last = false;
     await this._mutate(async () => {
       const result = await this._withRevision(plantId, revision => api.deleteCarePhoto(hass, plantId, detail.eventId, detail.photoId, revision));
       remaining = photoCount(result.event);
       return result.plant;
-    }, false, undefined, "care", () => this._l.t("care_photos.removed"));
+    }, false, undefined, "care", () => {
+      last = this._viewer?.timeline ? this._timelineItems().every(item => item.photoId === detail.photoId) : remaining === 0;
+      return last ? null : this._l.t("care_photos.removed");
+    });
     if (remaining === 0 && this._viewer?.eventId === detail.eventId && !this._viewer.timeline) this._closeViewer();
+    if (!last || !this.isConnected) return;
+    // The viewer closes with its last photo; the toast shows once it is gone.
+    await this.updateComplete;
+    this._toast(this._l.t("care_photos.removed"));
   }
   // Runs one change against the plant's revision; a change saved elsewhere in
   // the meantime is answered with revision_conflict, and the change is tried

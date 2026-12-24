@@ -3,6 +3,7 @@ import { property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ENGLISH } from "../localize.js";
 import type { Localizer } from "../localize.js";
+import { HistoryLayer } from "../history-layer.js";
 import { reducedMotion } from "./motion.js";
 import { srOnly } from "./shared-styles.js";
 
@@ -20,7 +21,8 @@ const SNAP_MS = 160;
 // Crop at the top right, and Add at the bottom (`mode` "new"). Opened again
 // from a photo in the form, the button says Done and Close keeps the photo
 // (`mode` "edit"). Several photos are swiped through, with a strip of small
-// previews and the arrow keys. Escape closes, and Tab stays inside.
+// previews and the arrow keys. Escape and Back in the browser
+// close, for new photos after a question, and Tab stays inside.
 // Events: `review-crop` for the photo shown, `review-done` and
 // `review-close`; the page removes the element and returns focus.
 export class SpPhotoReview extends LitElement {
@@ -94,6 +96,7 @@ export class SpPhotoReview extends LitElement {
   // Set while the review closes its own dialog. The browser may also close
   // it by itself (Escape pressed several times), which counts as closing.
   private _closing = false;
+  protected readonly historyLayer = new HistoryLayer(this, () => this._leave());
 
   private get _track(): HTMLElement | null { return this.renderRoot.querySelector(".track"); }
 
@@ -173,6 +176,23 @@ export class SpPhotoReview extends LitElement {
     else if (!e.shiftKey && (active === last || !active)) { e.preventDefault(); first?.focus(); }
   }
 
+  // Closing drops new photos. The close button says so; Back, which on a phone
+  // is easily set off by a swipe between photos, asks. Chrome on Android gives
+  // the back gesture to the dialog as if Escape was pressed, so Escape asks too.
+  private _leave(): void {
+    if (this.mode === "new" && !window.confirm(this.l.t("care_form.discard_photos_q"))) return;
+    this._emit("review-close");
+  }
+
+  // The browser closed the dialog without asking (the cancel event before it
+  // can't be refused): open it again first.
+  private _closed(): void {
+    if (this._closing) { this._closing = false; return; }
+    if (!this.isConnected) return;
+    this.renderRoot.querySelector("dialog")?.showModal?.();
+    this._leave();
+  }
+
   private _emit(name: "review-close" | "review-done"): void {
     const dialog = this.renderRoot.querySelector("dialog");
     if (dialog?.open) { this._closing = true; dialog.close(); }
@@ -195,7 +215,7 @@ export class SpPhotoReview extends LitElement {
       ? l.t(item.cropped ? "care_photos.item_picked_cropped" : "care_photos.item_picked", { index: item.number })
       : l.t(item.cropped ? "photo_review.alt_cropped" : "care_photos.position", { index: i + 1, count });
     return html`<dialog class=${count > 1 ? "multi" : ""} aria-label=${l.t("photo_review.title")}
-        @cancel=${(e: Event) => { e.preventDefault(); this._emit("review-close"); }} @close=${() => { if (this._closing) this._closing = false; else if (this.isConnected) this._emit("review-close"); }} @keydown=${(e: KeyboardEvent) => this._keydown(e)}>
+        @cancel=${(e: Event) => { e.preventDefault(); if (e.cancelable) this._leave(); }} @close=${() => this._closed()} @keydown=${(e: KeyboardEvent) => this._keydown(e)}>
       <div class="head">
         <button type="button" class="round close" aria-label=${closeLabel} title=${closeLabel} @click=${() => this._emit("review-close")}><ha-icon aria-hidden="true" icon="mdi:close"></ha-icon></button>
         <span class="counter" aria-hidden="true">${count > 1 ? l.t("photo_review.counter", { index: index + 1, count }) : ""}</span>

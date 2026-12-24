@@ -6,6 +6,7 @@ import type { Localizer } from "../localize.js";
 import { entryText } from "../care-photos.js";
 import { detailsOf } from "../timeline-model.js";
 import type { CareEvent, CarePhotos, HomeAssistantLike } from "../types.js";
+import { HistoryLayer } from "../history-layer.js";
 import { closeModal, modalClosed, noteModalFocus, openModal } from "../modal.js";
 import { reducedMotion } from "./motion.js";
 import { themeFallbacks } from "./shared-styles.js";
@@ -31,6 +32,8 @@ export interface ViewerItem {
   avatar?: unknown;
 }
 
+// How long a message stays over the photo, as long as Home Assistant's own.
+const MESSAGE_MS = 4000;
 // How long the photo takes to open from its thumbnail.
 const GROW_MS = 260;
 // A swipe shorter than this is a tap.
@@ -44,12 +47,14 @@ const ALT_NOTE_MAX = 120;
 // is shown, and the entry's note is the caption; with `items` a line with
 // the plant and its age and a strip of all photos follow. Items of several
 // plants name their plant in the title too. With `more`, Next on the last
-// photo asks the page for more (`viewer-more`) and goes on once they came. Previous and next
-// work by button, by the arrow keys and by swiping; Escape closes, and Tab
-// stays inside. Its menu downloads the photo and, unless `readOnly`, removes
-// it after asking (`photo-remove`; the page does the removal and hands the
-// entries back). The view removes the element on `viewer-close`, whose
-// detail names the photo shown last.
+// photo asks the page for more (`viewer-more`) and goes on once they came.
+// Previous and next work by button, by the arrow keys and by swiping; Escape
+// and Back in the browser close, and Tab stays inside. `notify` shows a short
+// message over the photo: the page's own messages would be behind the dialog.
+// Its menu downloads the photo and, unless `readOnly`, removes it after asking
+// (`photo-remove`; the page does the removal and hands the entries back). The
+// view removes the element on `viewer-close`, whose detail names the photo
+// shown last.
 export class SpPhotoViewer extends LitElement {
   static styles = [themeFallbacks, css`
     :host { display: contents; }
@@ -69,6 +74,8 @@ export class SpPhotoViewer extends LitElement {
     .stage { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 8px; min-height: 0; touch-action: pan-y; }
     .frame { height: 100%; min-height: 0; display: grid; place-items: center; container-type: size; }
     .frame:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+    .message { position: absolute; inset: auto 16px 12px; z-index: 2; display: flex; justify-content: center; pointer-events: none; }
+    .message span { padding: 10px 16px; border-radius: 8px; background: #f0f0f0; color: #1a1a1a; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
     .caption { margin: 0; padding: 12px 16px 16px; font-size: 14px; line-height: 1.4; color: #f0f0f0; overflow-wrap: anywhere; max-height: 30dvh; overflow: auto; }
     ha-icon { --mdc-icon-size: 24px; }
     ha-dropdown-item ha-icon { --mdc-icon-size: 20px; }
@@ -109,6 +116,9 @@ export class SpPhotoViewer extends LitElement {
   // Next was pressed on the last photo: the number of photos then.
   @state() private _waitingFrom: number | null = null;
   @state() private _error = "";
+  @state() private _message = "";
+  private _messageTimer: ReturnType<typeof setTimeout> | undefined;
+  protected readonly historyLayer = new HistoryLayer(this, () => this.close());
   private _pointer: { id: number; x: number } | null = null;
 
   protected firstUpdated(): void {
@@ -140,6 +150,21 @@ export class SpPhotoViewer extends LitElement {
     // The photos asked for came: show the first of them.
     if (this._waitingFrom !== null && count > this._waitingFrom) { this.index = this._waitingFrom; this._waitingFrom = null; this._error = ""; }
     if (count && this.index > count - 1) this.index = count - 1;
+  }
+
+  disconnectedCallback(): void {
+    clearTimeout(this._messageTimer); this._message = "";
+    super.disconnectedCallback();
+  }
+
+  // Shows a message over the photo for a moment, or an error under it until
+  // another photo is shown. Both are announced.
+  notify(text: string, error = false): void {
+    clearTimeout(this._messageTimer); this._message = "";
+    if (error) { this._error = text; return; }
+    this._messageTimer = setTimeout(() => { this._message = ""; }, MESSAGE_MS);
+    // Emptied first, so the same message again is announced again.
+    void this.updateComplete.then(() => { if (this.isConnected) this._message = text; });
   }
 
   // The strip position last scrolled into view: a page re-rendering with the
@@ -242,12 +267,13 @@ export class SpPhotoViewer extends LitElement {
       link.style.display = "none";
       this.renderRoot.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch { this._error = this.l.t("care_photos.load_failed"); }
+    } catch { this.notify(this.l.t("care_photos.load_failed"), true); }
   }
 
   private _remove(item: ViewerItem): void {
     const { event, photoId } = item; if (this.readOnly || this.busy) return;
     if (!window.confirm(this.l.t("care_photos.remove_confirm", { kind: item.kind, date: this.l.date(event.local_date) }))) return;
+    this._error = "";
     this.dispatchEvent(new CustomEvent<PhotoRemoveDetail>("photo-remove", { detail: { eventId: event.id, photoId }, bubbles: true, composed: true }));
   }
 
@@ -286,6 +312,7 @@ export class SpPhotoViewer extends LitElement {
         <div class="frame" tabindex="0" role="img" aria-label=${alt}>${meta ? html`<sp-care-photo size="large" .variant=${"large"} eager .hass=${this.hass} .plantId=${plantId} .eventId=${event.id} .photoId=${photoId}
           .version=${meta.v} .thumbhash=${meta.thumbhash} style=${`aspect-ratio: ${meta.w} / ${meta.h}; width: min(100cqw, 100cqh * ${meta.w / meta.h}); height: auto;`}></sp-care-photo>` : nothing}</div>
         <button type="button" class="round nav next" aria-label=${l.t("care_photos.next")} ?disabled=${index === count - 1 && !this.more} aria-busy=${this._waitingFrom !== null ? "true" : "false"} @click=${() => this._go(1)}><ha-icon aria-hidden="true" icon="mdi:chevron-right"></ha-icon></button>
+        <div class="message" role="status">${this._message ? html`<span>${this._message}</span>` : nothing}</div>
       </div>
       <div class="foot">
       ${this.items && plantName ? html`<p class="meta">${item.avatar ?? nothing}${item.age && item.ageLabel
