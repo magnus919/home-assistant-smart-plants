@@ -159,12 +159,31 @@ means no entries are stored. Older or deleted entries may be absent.
   response_variable: plan
 ```
 
-The response includes `plant_id`, `device_id`, `rest_period` and `tasks` in panel order.
-An empty list means the plant has no tasks. Each task has a `task_id`, `type`, `name`,
-`instructions`, `schedule`, `status`, `is_due`, `next_due` and the baseline, last completion
-and skip dates when known. Calendar dates use Home Assistant's time zone.
-For example, look for `type: pests` even when `is_due` is false. For reading-based tasks,
-`next_due` is null. Check `status`, `reading` and the condition in `schedule` instead.
+The response includes the plant name (`plant`), `paused`, `plant_id`, `device_id`,
+`rest_period` and `tasks` in panel order. Check `paused` before acting on an overdue
+task. An empty list means the plant has no tasks.
+
+Each task includes `task_id`, `task_type` (for example `pests`), a display `name`,
+`instructions`, `schedule`, `is_due`, `next_due`, `baseline_done_on`, `last_done_at`
+and `last_skipped_on`. Dates follow Home Assistant's time zone. When present,
+`last_done_at` includes local time and its UTC offset.
+
+| `status` | Meaning |
+| --- | --- |
+| `scheduled` | Due in `days` days. |
+| `due` | Due now, including an open yearly window or a met reading condition. |
+| `overdue` | Past due by `days` days. |
+| `resting` | Paused for the rest period until `resume_on`, the first growing day. |
+| `done` / `skipped` | The yearly task was completed or skipped for this window. |
+| `missed` | The yearly window closed without completion or a skip. |
+| `watching` | Monitoring a reading until the condition holds for the required duration. |
+| `waiting` | Waiting for the reading to reset after completion. |
+| `no_reading` | No usable reading is available. |
+
+`days` is null except for scheduled and overdue tasks. `window_end` is the last
+day of the current or next yearly window and null for other schedules.
+`resume_on` is null outside resting. Reading tasks have no `next_due` date.
+Check `reading` and the condition in `schedule` instead.
 
 ## Plant report
 

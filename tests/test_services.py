@@ -1519,13 +1519,18 @@ async def test_care_plan_calendar(hass: HomeAssistant, freezer: Any) -> None:
     panel = plant_overview(manager, plant)
     assert plan["rest_period"] == panel["rest_period"]
     for actual, expected in zip(plan["tasks"], panel["care"], strict=True):
-        assert actual | expected == actual
+        assert "type" not in actual
+        assert actual["task_type"] == expected["type"]
+        assert actual["name"]
+        for key in expected.keys() - {"type", "name"}:
+            assert actual[key] == expected[key]
     tasks = {row["task_id"]: row for row in plan["tasks"]}
     assert tasks[seasonal.id]["status"] == "resting"
     assert tasks[pests.id]["next_due"] == (today + timedelta(weeks=4)).isoformat()
     assert not tasks[pests.id]["is_due"]
     assert tasks[pests.id]["instructions"] == "Check leaf undersides"
     assert tasks[pests.id]["schedule"] == INTERVAL
+    assert tasks[pests.id]["name"] == "Check for pests"
     assert manager.get_plant(plant_id) == plant
     freezer.tick(timedelta(weeks=6))
     overdue = await _read_care(hass, SERVICE_GET_CARE_PLAN, target)
@@ -1536,6 +1541,38 @@ async def test_care_plan_calendar(hass: HomeAssistant, freezer: Any) -> None:
     skipped = next(task for task in updated["tasks"] if task["task_id"] == pests.id)
     assert skipped["last_skipped_on"] == dt_util.now().date().isoformat()
     assert not skipped["is_due"]
+
+
+@pytest.mark.parametrize(
+    ("utc", "local"),
+    [
+        ("2026-01-09 23:05:00", "2026-01-10T00:05:00+01:00"),
+        ("2026-07-09 22:05:00", "2026-07-10T00:05:00+02:00"),
+    ],
+)
+async def test_plan_local_completion_and_paused_overdue(
+    hass: HomeAssistant, freezer: Any, utc: str, local: str
+) -> None:
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to(utc)
+    entry = await _setup(hass)
+    manager = _manager(entry)
+    plant_id = await _plant(hass, entry, "Fern")
+    target = {"device_id": _device_id(hass, plant_id)}
+    task_id, _ = await _task(hass, entry, plant_id, "custom")
+    plant, _event = await manager.async_complete_care_task(
+        plant_id, task_id, expected_revision=None
+    )
+    freezer.tick(timedelta(weeks=6))
+    await manager.async_disable_plant(plant_id, expected_revision=plant.revision)
+    plan = await _read_care(hass, SERVICE_GET_CARE_PLAN, target)
+    assert plan["plant"] == "Fern"
+    assert plan["paused"] is True
+    (task,) = plan["tasks"]
+    assert task["name"] == "Mist leaves"
+    assert task["status"] == "overdue"
+    assert task["days"] == 14
+    assert task["last_done_at"] == local
 
 
 async def test_history_matches_panel(hass: HomeAssistant) -> None:
