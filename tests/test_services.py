@@ -1450,12 +1450,16 @@ async def test_private_care_access(hass: HomeAssistant, service: str) -> None:
     result = await _read_care(hass, service, target, admin.id)
     assert result["plant_id"] == plant_id
     assert result["device_id"] == device
+    assert result["plant"] == "Aloe"
+    assert result["paused"] is False
     assert result == await _read_care(hass, service, target)
     manager = _manager(entry)
     await manager.async_disable_plant(
         plant_id, expected_revision=manager.get_plant(plant_id).revision
     )
-    assert (await _read_care(hass, service, target))["plant_id"] == plant_id
+    paused = await _read_care(hass, service, target)
+    assert paused["plant_id"] == plant_id
+    assert paused["paused"] is True
     assert await hass.config_entries.async_unload(entry.entry_id)
     with pytest.raises(ServiceValidationError) as exc:
         await _read_care(hass, service, target, admin.id)
@@ -1552,7 +1556,19 @@ async def test_history_matches_panel(hass: HomeAssistant) -> None:
     before = manager.get_plant(plant_id)
     panel = manager.care_history(plant_id)
     result = await _read_care(hass, SERVICE_GET_CARE_HISTORY, target)
-    assert result["events"] == panel["events"]
+    for event, stored in zip(result["events"], panel["events"], strict=True):
+        assert set(event) == {
+            "event_id",
+            "kind",
+            "occurred_at",
+            "local_date",
+            "provenance",
+            "task_id",
+            "payload",
+        }
+        assert event["event_id"] == stored["id"]
+        for key in event.keys() - {"event_id"}:
+            assert event[key] == stored[key]
     assert result["summary"] == panel["summary"]
     assert [event["provenance"] for event in result["events"]] == [
         "action",
@@ -1562,6 +1578,10 @@ async def test_history_matches_panel(hass: HomeAssistant) -> None:
     ]
     assert result["events"][1]["payload"]["note"] == "sensor"
     assert manager.get_plant(plant_id) == before
+    await _call(hass, SERVICE_LOG_CARE, {**target, "kind": "note", "note": "Blooming"})
+    history = await _read_care(hass, SERVICE_GET_CARE_HISTORY, target)
+    note = next(event for event in history["events"] if event["kind"] == "note")
+    assert note["payload"]["text"] == "Blooming"
 
 
 MUTATING_SERVICES = (

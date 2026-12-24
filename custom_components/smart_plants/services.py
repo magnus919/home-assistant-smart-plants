@@ -770,7 +770,20 @@ async def _async_get_care_history(call: ServiceCall) -> ServiceResponse:
     return {
         "plant_id": plant.id,
         "device_id": device_id,
-        "events": history["events"],
+        "plant": plant.name,
+        "paused": plant.lifecycle_state == "disabled",
+        "events": [
+            {
+                "event_id": event["id"],
+                "kind": event["kind"],
+                "occurred_at": event["occurred_at"],
+                "local_date": event["local_date"],
+                "provenance": event["provenance"],
+                "task_id": event["task_id"],
+                "payload": event["payload"],
+            }
+            for event in history["events"]
+        ],
         "summary": history["summary"],
     }
 
