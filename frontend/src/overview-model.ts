@@ -8,6 +8,7 @@ import type { CareTaskStatus, CareTaskType, RestPeriod } from "./types.js";
 import { withinChars } from "./text.js";
 
 export interface RoleReading {
+  water_state?: "wet" | "dry";
   value: number | null;
   unit: string;
   state: ReadingState;
@@ -49,7 +50,7 @@ export interface CareTaskSummary {
   // Reading tasks only, else null: the current reading in `unit` (null without
   // a valid reading), when the task became due and when a running "only
   // after" delay makes it due (ISO timestamps).
-  reading: number | null;
+  reading: number | "wet" | "dry" | null;
   unit: string | null;
   due_since: string | null;
   due_at: string | null;
@@ -100,7 +101,7 @@ function parseCareTask(raw: unknown): CareTaskSummary | null {
   if (!CARE_TASK_STATUSES.includes(status as CareTaskStatus) || typeof is_due !== "boolean" || (status !== "no_reading" && is_due !== (status === "due" || status === "overdue"))) return null;
   if (!dateOrNull(next_due) || !dateOrNull(window_end) || !dateOrNull(resume_on)) return null;
   if (!(days === null || (typeof days === "number" && Number.isSafeInteger(days) && days >= 0))) return null;
-  if (!numOrNull(reading) || !strOrNull(unit) || !timestampOrNull(due_since) || !timestampOrNull(due_at)) return null;
+  if ((!numOrNull(reading) && reading !== "wet" && reading !== "dry") || !strOrNull(unit) || !timestampOrNull(due_since) || !timestampOrNull(due_at)) return null;
   if (!(forecast === null || forecast === "low" || forecast === "high") || !timestampOrNull(forecast_until)) return null;
   return { task_id, type: type as CareTaskType, name: name as string | null, status: status as CareTaskStatus, is_due, next_due, days, window_end, resume_on, reading, unit, due_since, due_at, forecast, forecast_until };
 }
@@ -123,6 +124,7 @@ function parseReading(raw: unknown): RoleReading | null {
   if (!Array.isArray(sources) || !sources.every(s => typeof s === "string")) return null;
   if (!(normal_range === null || (isRecord(normal_range) && numOrNull(normal_range.min) && (normal_range.target === undefined || numOrNull(normal_range.target)) && numOrNull(normal_range.max)))) return null;
   return {
+    ...(raw.water_state === "wet" || raw.water_state === "dry" ? { water_state: raw.water_state } : {}),
     value, unit: unit ?? "", state: state as ReadingState, range: { min: range.min, target: range.target, max: range.max },
     clear: parsedClear, last_reported, sources: [...sources],
     normal_range: normal_range === null ? null : { min: normal_range.min as number | null, target: (normal_range.target ?? null) as number | null, max: normal_range.max as number | null },
@@ -170,6 +172,8 @@ export function parseOverview(raw: unknown): PlantOverview | null {
 // ---- Chip and reason text ----
 
 const KIND_LABELS: Record<string, MessageKey> = {
+  unexpected_wet: "problem_kind.unexpected_wet",
+  unexpected_dry: "problem_kind.unexpected_dry",
   too_cold: "problem_kind.too_cold",
   too_hot: "problem_kind.too_hot",
   too_dry: "problem_kind.too_dry",
@@ -199,6 +203,7 @@ export function chipText(l: Localizer, overview: PlantOverview): { label: string
 }
 
 function valueText(l: Localizer, reading: RoleReading | undefined): string | null {
+  if (reading?.water_state) return l.t(`water.${reading.water_state}`);
   return reading && reading.value !== null ? formatValue(l, reading.value, reading.unit) : null;
 }
 
@@ -223,6 +228,9 @@ export function problemReason(l: Localizer, overview: PlantOverview, problem: Pl
     return clear ? l.t("reason.turns_off_at", { role: name, value, limit: clear }) : l.t("reason.outside_target", { role: name });
   };
   switch (problem.kind) {
+    case "unexpected_dry":
+    case "unexpected_wet":
+      return l.t(`problem_kind.${problem.kind}`);
     case "stale":
       return reading?.last_reported
         ? l.t("reason.stale", { role: name, age: relativeTime(l, reading.last_reported, now) })

@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Plants can share a binary moisture sensor in a tray or pond. Choose an expected
+  state or set a wet or dry reminder.
+
 ## [0.22.0] - 2026-12-24
 
 ### Added

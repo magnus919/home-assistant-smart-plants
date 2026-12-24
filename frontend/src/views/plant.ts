@@ -87,10 +87,12 @@ export function readingTone(role: ReadingRole, reading: RoleReading, rest: strin
   if ((rest && role === "moisture") || reading.state === "stale" || reading.state === "unavailable") return "off";
   if (reading.state === "low") return role === "moisture" ? "water" : "bad";
   if (reading.state === "high") return role === "moisture" ? "wet" : "bad";
+  if (role === "water_presence") return reading.water_state === "wet" ? "wet" : "off";
   return "ok";
 }
 
 export function readingStateText(l: Localizer, reading: RoleReading, now?: number): string {
+  if (reading.water_state) return reading.state === "high" ? l.t(`problem_kind.unexpected_${reading.water_state}`) : "";
   switch (reading.state) {
     case "ok": return l.t("reading_state.ok");
     case "low": return l.t("reading_state.low");
@@ -101,6 +103,7 @@ export function readingStateText(l: Localizer, reading: RoleReading, now?: numbe
 }
 
 function readingValue(l: Localizer, reading: RoleReading): string {
+  if (reading.water_state) return l.t(`water.${reading.water_state}`);
   return reading.value === null ? "—" : formatValue(l, reading.value, reading.unit);
 }
 
@@ -121,7 +124,7 @@ export function renderKeyReadings(l: Localizer, overview: PlantOverview | undefi
     const range = formatRange(l, role, reading.range, reading.unit);
     const stale = reading.state === "stale" && reading.last_reported;
     const detail = stale ? l.t("moisture_bar.last_update", { age: relativeTime(l, reading.last_reported!, now) }) : range;
-    const outside = tone === "water" || tone === "wet" || tone === "bad";
+    const outside = tone === "water" || (tone === "wet" && role !== "water_presence") || tone === "bad";
     const winter = stale ? null : winterRangeText(l, role, reading);
     return html`<li class="kr"><span class="kr-label"><ha-icon aria-hidden="true" .icon=${ROLE_META[role].icon}></ha-icon>${readingLabel(l, role)}</span>
       <span class="kr-value tone-${tone}">${readingValue(l, reading)}${outside ? html`<span class="sr-only">, ${readingStateText(l, reading, now)}</span>` : nothing}</span>
@@ -133,12 +136,13 @@ export function renderKeyReadings(l: Localizer, overview: PlantOverview | undefi
 export function renderReadingRow(l: Localizer, role: ReadingRole, reading: RoleReading, states: Record<string, HAState>, now?: number, rest: string | null = null) {
   const tone = readingTone(role, reading, rest);
   const names = reading.sources.map(id => friendlyName(l, states, id)).join(", ");
+  const status = rest && role === "moisture" ? l.t("watering_rest.checked_from", { when: rest }) : readingStateText(l, reading, now);
   const range = formatRange(l, role, reading.range, reading.unit);
   const winter = winterRangeText(l, role, reading);
   return html`<li class="li"><span class="ic tone-${tone}" aria-hidden="true"><ha-icon .icon=${ROLE_META[role].icon}></ha-icon></span>
     <span class="li-main"><span class="li-title">${readingLabel(l, role)}</span>
-      <span class="li-sub">${names ? html`${names} · ` : nothing}<span class="state tone-${tone}">${rest && role === "moisture" ? l.t("watering_rest.checked_from", { when: rest }) : readingStateText(l, reading, now)}</span></span></span>
-    <span class="li-end"><span class="li-value">${readingValue(l, reading)}</span>${winter ? html`<span class="li-sub">${renderWinterRange(winter)}</span>` : range ? html`<span class="li-sub">${range}</span>` : nothing}</span></li>`;
+      <span class="li-sub">${names}${names && status ? " · " : ""}<span class="state tone-${tone}">${status}</span></span></span>
+    <span class="li-end"><span class="li-value ${reading.water_state ? `tone-${tone}` : ""}">${readingValue(l, reading)}</span>${winter ? html`<span class="li-sub">${renderWinterRange(winter)}</span>` : range ? html`<span class="li-sub">${range}</span>` : nothing}</span></li>`;
 }
 
 // A winter range in blue with a snowflake; the tooltip and the screen reader
@@ -148,7 +152,7 @@ export function renderWinterRange(winter: { text: string; tooltip: string }) {
 }
 
 // Units of the plant's own sensors, for a plant that has no current reading.
-const ROLE_UNITS: Record<ReadingRole, string> = { moisture: "%", temperature: "°C", humidity: "%", illuminance: "lx", conductivity: "µS/cm", soil_temperature: "°C", co2: "ppm", battery: "%" };
+const ROLE_UNITS: Record<ReadingRole, string> = { moisture: "%", temperature: "°C", humidity: "%", illuminance: "lx", conductivity: "µS/cm", soil_temperature: "°C", co2: "ppm", battery: "%", water_presence: "" };
 const RANGE_LABELS: Record<HistoryRange, MessageKey> = { "24h": "history.range_24h", "7d": "history.range_7d", "30d": "history.range_30d", "1y": "history.range_1y" };
 
 export type HistoryStatus = "loading" | "ready" | "unavailable" | "error";

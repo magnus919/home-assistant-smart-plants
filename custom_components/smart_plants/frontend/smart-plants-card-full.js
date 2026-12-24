@@ -1141,6 +1141,20 @@ var ke = {
 	"reading.conductivity": "Düngergehalt",
 	"reading.soil_temperature": "Bodentemperatur",
 	"reading.co2": "CO₂",
+	"reading.water_presence": "Wasserschale",
+	"care_plan.is_wet": "Ist nass",
+	"care_plan.is_dry": "Ist trocken",
+	"care_plan.subject_water_presence": "Wasserschale",
+	"care_plan.until_wet": "Bis nass",
+	"care_plan.until_dry": "Bis trocken",
+	"water.wet": "Schale nass",
+	"water.dry": "Schale trocken",
+	"problem_kind.unexpected_wet": "Schale nass",
+	"problem_kind.unexpected_dry": "Schale trocken",
+	"water.expected": "Erwarteter Zustand",
+	"water.any": "Keine Vorgabe",
+	"role.water_presence": "Wasserschale",
+	"role_phrase.water_presence": "Wasserschale",
 	"reading.battery": "Batterie",
 	"reading.no_value": "Kein Wert",
 	"reading.outside_target": "außerhalb des Zielbereichs {range}",
@@ -2609,6 +2623,20 @@ var ke = {
 	"reading.conductivity": "Fertilizer level",
 	"reading.soil_temperature": "Soil temperature",
 	"reading.co2": "CO₂",
+	"reading.water_presence": "Water tray",
+	"care_plan.is_wet": "Is wet",
+	"care_plan.is_dry": "Is dry",
+	"care_plan.subject_water_presence": "Water tray",
+	"care_plan.until_wet": "Until wet",
+	"care_plan.until_dry": "Until dry",
+	"water.wet": "Tray wet",
+	"water.dry": "Tray dry",
+	"problem_kind.unexpected_wet": "Tray wet",
+	"problem_kind.unexpected_dry": "Tray dry",
+	"water.expected": "Expected state",
+	"water.any": "No preference",
+	"role.water_presence": "Water tray",
+	"role_phrase.water_presence": "water tray",
 	"reading.battery": "Battery",
 	"reading.no_value": "No value",
 	"reading.outside_target": "outside the target {range}",
@@ -4077,6 +4105,20 @@ var ke = {
 	"reading.conductivity": "Livello di concime",
 	"reading.soil_temperature": "Temperatura del terreno",
 	"reading.co2": "CO₂",
+	"reading.water_presence": "Sottovaso",
+	"care_plan.is_wet": "È bagnato",
+	"care_plan.is_dry": "È asciutto",
+	"care_plan.subject_water_presence": "Sottovaso",
+	"care_plan.until_wet": "Fino a bagnato",
+	"care_plan.until_dry": "Fino ad asciutto",
+	"water.wet": "Sottovaso bagnato",
+	"water.dry": "Sottovaso asciutto",
+	"problem_kind.unexpected_wet": "Sottovaso bagnato",
+	"problem_kind.unexpected_dry": "Sottovaso asciutto",
+	"water.expected": "Stato previsto",
+	"water.any": "Nessuna preferenza",
+	"role.water_presence": "Sottovaso",
+	"role_phrase.water_presence": "sottovaso",
 	"reading.battery": "Batteria",
 	"reading.no_value": "Nessun valore",
 	"reading.outside_target": "fuori dall'intervallo ideale {range}",
@@ -5195,7 +5237,8 @@ var We = [
 	"conductivity",
 	"soil_temperature",
 	"co2",
-	"battery"
+	"battery",
+	"water_presence"
 ], V = {
 	moisture: {
 		icon: "mdi:water",
@@ -5224,6 +5267,10 @@ var We = [
 	co2: {
 		icon: "mdi:molecule-co2",
 		label: "reading.co2"
+	},
+	water_presence: {
+		icon: "mdi:water-check",
+		label: "reading.water_presence"
 	},
 	battery: {
 		icon: "mdi:battery",
@@ -5413,7 +5460,7 @@ var at, q = class extends R {
 		let e = this.l, t = V[this.role] ?? V.temperature, n = Ke(e, this.role in V ? this.role : "temperature"), r = qe(e, this.role, this.range, this.unit), i = (this.state === "low" || this.state === "high") && r;
 		return M`<span class="chip" part="chip" title=${r ? `${n}: ${r}` : n}>
       <ha-icon aria-hidden="true" .icon=${t.icon}></ha-icon><span class="sr-only">${n}</span>
-      ${this.value === null ? e.t("reading.no_value") : H(e, this.value, this.unit)}
+      ${this.waterState ? e.t(`water.${this.waterState}`) : this.value === null ? e.t("reading.no_value") : H(e, this.value, this.unit)}
       ${i ? M`<span class="sr-only">, ${e.t("reading.outside_target", { range: r })}</span>` : P}
       ${this.state === "stale" ? M`<span class="sr-only">, ${e.t("reading.not_updating")}</span>` : P}
     </span>`;
@@ -5437,7 +5484,7 @@ at = q, at.styles = [
     :host([state="low"]) ha-icon, :host([state="high"]) ha-icon { color: inherit; }
     :host([state="stale"]) .chip, :host([state="unavailable"]) .chip { opacity: .6; }
   `
-], W([z()], q.prototype, "role", void 0), W([z({ type: Number })], q.prototype, "value", void 0), W([z()], q.prototype, "unit", void 0), W([z({ reflect: !0 })], q.prototype, "state", void 0), W([z({ attribute: !1 })], q.prototype, "range", void 0), W([z({ attribute: !1 })], q.prototype, "l", void 0), customElements.get("sp-reading-chip") || customElements.define("sp-reading-chip", q);
+], W([z()], q.prototype, "role", void 0), W([z({ type: Number })], q.prototype, "value", void 0), W([z({ attribute: !1 })], q.prototype, "waterState", void 0), W([z()], q.prototype, "unit", void 0), W([z({ reflect: !0 })], q.prototype, "state", void 0), W([z({ attribute: !1 })], q.prototype, "range", void 0), W([z({ attribute: !1 })], q.prototype, "l", void 0), customElements.get("sp-reading-chip") || customElements.define("sp-reading-chip", q);
 // src/components/sp-snooze-chip.ts
 var ot, st = class extends R {
 	constructor(...e) {
@@ -5507,6 +5554,8 @@ lt = ut, lt.styles = [U, o`
   `], W([z()], ut.prototype, "label", void 0), customElements.get("sp-winter-icon") || customElements.define("sp-winter-icon", ut);
 // src/overview-model.ts
 var dt = {
+	unexpected_wet: "problem_kind.unexpected_wet",
+	unexpected_dry: "problem_kind.unexpected_dry",
 	too_cold: "problem_kind.too_cold",
 	too_hot: "problem_kind.too_hot",
 	too_dry: "problem_kind.too_dry",
@@ -5538,7 +5587,7 @@ function pt(e, t) {
 	};
 }
 function mt(e, t) {
-	return t && t.value !== null ? H(e, t.value, t.unit) : null;
+	return t?.water_state ? e.t(`water.${t.water_state}`) : t && t.value !== null ? H(e, t.value, t.unit) : null;
 }
 function ht(e, t, n, r) {
 	let i = Ge(n.role) ? n.role : null, a = i ? t.roles[i] : void 0, o = i ? Ke(e, i) : n.role, s = mt(e, a), c = (t) => t == null || !a ? null : H(e, t, a.unit), l = (t) => {
@@ -5552,6 +5601,8 @@ function ht(e, t, n, r) {
 		}) : e.t("reason.outside_target", { role: o });
 	};
 	switch (n.kind) {
+		case "unexpected_dry":
+		case "unexpected_wet": return e.t(`problem_kind.${n.kind}`);
 		case "stale": return a?.last_reported ? e.t("reason.stale", {
 			role: o,
 			age: Ye(e, a.last_reported, r)
@@ -5835,21 +5886,26 @@ function Ut(e) {
 			kind: a
 		}), r = !0) : a === void 0 && Lt(e.readings[n.role] ?? "") !== null && i.add(n.role);
 	}
-	let a = e.moisture !== null && !Z.has(e.moisture), o = e.sensor_stale === "on", s = Wt(e), c = n !== null || It.has(e.needs_water ?? "") && It.has(e.too_wet ?? ""), l = s ? o ? "stale" : a && c ? null : "unavailable" : null;
-	l && t.push({
+	let a = e.stress_problems?.water_presence;
+	a && (t.push({
+		role: "water_presence",
+		kind: a
+	}), r = !0);
+	let o = e.moisture !== null && !Z.has(e.moisture), s = e.sensor_stale === "on", c = Wt(e), l = n !== null || It.has(e.needs_water ?? "") && It.has(e.too_wet ?? ""), u = c ? s ? "stale" : o && l ? null : "unavailable" : null;
+	u && t.push({
 		role: "moisture",
-		kind: l
+		kind: u
 	});
-	let u = qt(e, i);
-	t.push(...u);
-	let d = !s && !X.some(({ role: t }) => t !== "battery" && Kt(e, t));
-	d && t.push({
+	let d = qt(e, i);
+	t.push(...d);
+	let f = !c && !e.readings.water_presence && !e.input_problems.water_presence && !a && !X.some(({ role: t }) => t !== "battery" && Kt(e, t));
+	f && t.push({
 		role: "moisture",
 		kind: "no_sensors"
 	});
-	let f;
-	return f = n || (r ? "problem" : l || u.length ? "stale" : d ? "no_sensors" : "healthy"), {
-		status: f,
+	let p;
+	return p = n || (r ? "problem" : u || d.length ? "stale" : f ? "no_sensors" : "healthy"), {
+		status: p,
 		problems: t
 	};
 }
@@ -5876,7 +5932,11 @@ function qt(e, t) {
 			kind: i === "stale" ? "stale" : "unavailable"
 		});
 	}
-	return n;
+	let r = e.input_problems.water_presence;
+	return r && n.push({
+		role: "water_presence",
+		kind: r
+	}), n;
 }
 function Jt(e, t) {
 	let n = (n) => {
@@ -5891,6 +5951,7 @@ function Jt(e, t) {
 		});
 	}
 	let i = n("binary_sensor.sensor_stale"), a = i && !Z.has(i.state) ? i.attributes : {}, o = {};
+	(a.water_presence === "wet" || a.water_presence === "dry") && (o.water_presence = a.water_presence);
 	for (let { role: e } of X) {
 		let t = n(`sensor.${e}`);
 		t && (o[e] = t.state);
@@ -5914,7 +5975,8 @@ function Jt(e, t) {
 }
 function Yt(e) {
 	if (typeof e != "object" || !e || Array.isArray(e)) return null;
-	let t = {};
+	let t = {}, n = e.water_presence;
+	typeof n == "string" && (t.water_presence = n);
 	for (let { role: n } of X) {
 		let r = e[n];
 		typeof r == "string" && (t[n] = r);
@@ -5970,15 +6032,35 @@ function en(e, t) {
 	}
 	for (let e of We) {
 		if (e === "moisture" || l) continue;
-		let t = a(`sensor.${e}`), n = Rt(t), r = c.find((t) => t.role === e), i = r?.kind === "stale" || r?.kind === "unavailable";
-		if (n === null && !i) continue;
-		let o = X.find((t) => t.role === e), s = typeof t?.attributes.unit_of_measurement == "string" ? t.attributes.unit_of_measurement : "", { range: d, clear: f } = Qt(e, o ? a(`binary_sensor.${o.sensor}`) : void 0, s);
+		let t = o.readings.water_presence;
+		if (e === "water_presence" && (t === "wet" || t === "dry")) {
+			u[e] = {
+				value: null,
+				unit: "",
+				water_state: t,
+				state: o.stress_problems?.water_presence ? "high" : "ok",
+				range: {
+					min: null,
+					max: null
+				},
+				clear: {
+					min: null,
+					max: null
+				},
+				last_reported: null,
+				sources: []
+			};
+			continue;
+		}
+		let n = a(`sensor.${e}`), r = Rt(n), i = c.find((t) => t.role === e), s = i?.kind === "stale" || i?.kind === "unavailable";
+		if (r === null && !s) continue;
+		let d = X.find((t) => t.role === e), f = typeof n?.attributes.unit_of_measurement == "string" ? n.attributes.unit_of_measurement : "", { range: p, clear: m } = Qt(e, d ? a(`binary_sensor.${d.sensor}`) : void 0, f);
 		u[e] = {
-			value: n,
-			unit: s,
-			state: $t(n, i ? void 0 : r, r?.kind === "stale"),
-			range: d,
-			clear: f,
+			value: r,
+			unit: f,
+			state: $t(r, s ? void 0 : i, i?.kind === "stale"),
+			range: p,
+			clear: m,
 			last_reported: null,
 			sources: []
 		};
@@ -6217,7 +6299,7 @@ var sn = (e) => typeof e == "object" && e && typeof e.code == "string" ? e.code 
 		let n = e.overview, r = n.roles.moisture, i = vt(n);
 		return n.status === "no_sensors" && !i.length ? M`<div class="empty-box"><span>${t.t("card.no_sensors")}</span>${this._admin ? M`<button type="button" class="text-button" aria-label=${t.t("card.assign_label", { name: e.name })} @click=${() => this._open(e, "sensors")}>${t.t("card.assign")}</button>` : P}</div>` : !r && !i.length ? P : M`<div class="readings">
       ${r ? M`<sp-moisture-bar .value=${r.value} .range=${r.range} .state=${r.state} .checkedFrom=${At(t, n, this._timeZone)} .l=${t}></sp-moisture-bar>` : P}
-      ${i.length ? M`<div class="chips">${i.map(([e, n]) => M`<sp-reading-chip .role=${e} .value=${n.value} .unit=${n.unit} .state=${n.state} .range=${n.range} .l=${t}></sp-reading-chip>`)}</div>` : P}
+      ${i.length ? M`<div class="chips">${i.map(([e, n]) => M`<sp-reading-chip .role=${e} .waterState=${n.water_state} .value=${n.value} .unit=${n.unit} .state=${n.state} .range=${n.range} .l=${t}></sp-reading-chip>`)}</div>` : P}
     </div>`;
 	}
 };

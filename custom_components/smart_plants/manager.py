@@ -2463,6 +2463,17 @@ class SmartPlantsManager:
             seen_entity_ids.add(source.entity_id)
             seen_keys.add(key)
             parsed.append(source)
+        if role == "water_presence":
+            if len(parsed) > 1:
+                raise SmartPlantsValidationError(
+                    "Water presence accepts a single source"
+                )
+            for item in parsed:
+                state = self._hass.states.get(item.entity_id)
+                if item not in config.sources and (
+                    state is None or state.attributes.get("device_class") != "moisture"
+                ):
+                    raise SmartPlantsValidationError("Choose a binary moisture sensor")
         self._refuse_own_sources(role, parsed, config.sources)
         return tuple(parsed)
 

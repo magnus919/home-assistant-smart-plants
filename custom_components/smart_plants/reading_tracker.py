@@ -77,14 +77,18 @@ class ReadingTaskInfo:
     """What the entities and the panel show for one reading care task."""
 
     state: ReadingState
-    reading: float | None
+    reading: float | str | None
     # For a forecast task: how far the forecast covers the look-ahead window.
     forecast_until: datetime | None = None
 
     @property
-    def shown_reading(self) -> float | None:
+    def shown_reading(self) -> float | str | None:
         """Return the reading rounded for display; comparisons use ``reading``."""
-        return None if self.reading is None else round(self.reading, _SHOWN_DECIMALS)
+        return (
+            self.reading
+            if isinstance(self.reading, str) or self.reading is None
+            else round(self.reading, _SHOWN_DECIMALS)
+        )
 
     @property
     def due_since(self) -> datetime | None:
@@ -101,8 +105,9 @@ class ReadingTaskInfo:
 class _TrackedTask:
     plant_id: str
     schedule: ReadingSchedule
-    reading: float | None = None
+    reading: float | str | None = None
     forecast_until: datetime | None = None
+    water_source: str | None = None
     breach_since: datetime | None = None
     state: ReadingState | None = None
     timer_at: datetime | None = None
@@ -530,7 +535,7 @@ class ReadingTracker:
 
     def _read(
         self, plant: PlantRecord, schedule: ReadingSchedule
-    ) -> tuple[float | None, datetime | None]:
+    ) -> tuple[float | str | None, datetime | None]:
         """Return the task's reading and, for a forecast, how far it covers."""
         source = schedule.source
         if source.role is not None:
@@ -580,7 +585,7 @@ class ReadingTracker:
     def _evaluate_state(
         self,
         task: CareTask,
-        reading: float | None,
+        reading: float | str | None,
         breach_since: datetime | None,
         now: datetime,
     ) -> ReadingState:
@@ -606,6 +611,13 @@ class ReadingTracker:
         task = None if plant is None else plant.care_task(task_id)
         if tracked is None or plant is None or task is None:
             return False
+        if tracked.schedule.source.role == "water_presence":
+            config = plant.role_config("water_presence")
+            source = config.sources[0] if config and config.sources else None
+            key = (source.registry_id or source.entity_id) if source else None
+            if key != tracked.water_source:
+                tracked.water_source = key
+                tracked.breach_since = None
         reading, forecast_until = self._read(plant, tracked.schedule)
         state = self._evaluate_state(task, reading, tracked.breach_since, now)
         tracked.breach_since = state.breach_since

@@ -979,3 +979,35 @@ async def test_a_detected_watering_gets_the_local_date(
     current = manager.get_plant(plant.id)
     assert current is not None
     assert care_summary(current.care_events)["last_watered_local_date"] == "2026-11-23"
+
+
+@pytest.mark.parametrize("order", ["soil_first", "tray_first", "same_tick"])
+async def test_only_soil_logs_watering_with_shared_tray(
+    hass: HomeAssistant, freezer: Any, order: str
+) -> None:
+    freezer.move_to(T0)
+    manager = await _setup(hass)
+    plant = await _plant(manager, hass)
+    tray = "binary_sensor.mock_tray"
+    attrs = {"device_class": "moisture"}
+    hass.states.async_set(tray, "off", attrs)
+    plant = await manager.async_set_role_sources(
+        plant.id,
+        role="water_presence",
+        expected_revision=plant.revision,
+        sources=[{"entity_id": tray}],
+    )
+    await hass.async_block_till_done()
+    when = T0 + timedelta(minutes=1)
+    freezer.move_to(when)
+    events = [(tray, "on", attrs), (SOIL, "95", PERCENT)]
+    if order == "soil_first":
+        events.reverse()
+    for entity, value, attributes in events:
+        hass.states.async_set(entity, value, attributes)
+        if order != "same_tick":
+            await hass.async_block_till_done()
+    await hass.async_block_till_done()
+    (event,) = _waterings(manager, plant.id)
+    assert event.provenance == "sensor"
+    assert dt_util.parse_datetime(event.occurred_at) == when

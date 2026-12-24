@@ -43,6 +43,7 @@ from custom_components.smart_plants.temperature_evaluator import (
     TemperatureEvaluation,
     TemperatureStressEvaluation,
 )
+from custom_components.smart_plants.water_presence import WaterReading
 
 
 def _moisture(
@@ -176,6 +177,7 @@ _STRESSED: dict[str, tuple[Any, str]] = {
     "soil_temperature": (_soil_temperature("hot_stress"), "too_hot"),
     "co2": (_co2(stress=True), "high_co2"),
     "battery": (_battery(low=True), "battery_low"),
+    "water_presence": (WaterReading("dry", mismatch=True), "unexpected_dry"),
 }
 
 
