@@ -1,5 +1,5 @@
 {
-  "water_presence": { "sources": [], "expected_state": null, "log_refills": false },
+  "water_presence": { "sources": [], "expected_state": null },
   "temperature": {
     "sources": [],
     "primary_entity_id": null,

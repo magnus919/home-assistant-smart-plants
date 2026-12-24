@@ -47,7 +47,7 @@ stale, so choose a sensor that reports periodically.
 
 The panel reads the source directly through Smart Plants. For automations use
 the original binary sensor. Assigning it adds no entities. You can independently
-[set a reminder or log refills](care.md#water-trays).
+[set a reminder](care.md#water-trays).
 
 ## Use several sensors for one reading
 

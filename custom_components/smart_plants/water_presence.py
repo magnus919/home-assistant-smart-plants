@@ -28,14 +28,12 @@ _STATES = {"on": "wet", "off": "dry"}
 class WaterConfig:
     sources: tuple[SensorSource, ...] = ()
     expected_state: str | None = None
-    log_refills: bool = False
 
     @classmethod
     def from_storage(cls, data: object) -> Self:
         if not isinstance(data, dict) or set(data) != {
             "sources",
             "expected_state",
-            "log_refills",
         }:
             raise ValueError("Invalid water presence configuration")
         sources = data["sources"]
@@ -44,26 +42,23 @@ class WaterConfig:
         return cls(tuple(SensorSource.from_storage(s) for s in sources)).with_settings(
             {
                 "expected_state": data["expected_state"],
-                "log_refills": data["log_refills"],
             }
         )
 
     def with_settings(self, values: Mapping[str, object]) -> Self:
         expected = values.get("expected_state", self.expected_state)
-        log = values.get("log_refills", self.log_refills)
-        if set(values) - {"expected_state", "log_refills"} or not isinstance(log, bool):
+        if set(values) - {"expected_state"}:
             raise ValueError("Invalid water presence settings")
         if expected is not None and (
             not isinstance(expected, str) or expected not in ("wet", "dry")
         ):
             raise ValueError("Expected wet, dry or null")
-        return replace(self, expected_state=expected, log_refills=log)
+        return replace(self, expected_state=expected)
 
     def as_storage(self) -> dict[str, Any]:
         return {
             "sources": [s.as_storage() for s in self.sources],
             "expected_state": self.expected_state,
-            "log_refills": self.log_refills,
         }
 
 
@@ -97,10 +92,7 @@ class WaterController:
         config: WaterConfig,
         adapter: MeasurementAdapter,
     ) -> None:
-        self._plant_id = plant_id
-        self._detect: Callable[[str, datetime], bool] | None = None
-        self._active = False
-        self._was_dry = False
+        del plant_id
         self._adapter = adapter
         self._listeners: list[Callable[[], None]] = []
         self._tracker = SourceTracker(
@@ -124,19 +116,15 @@ class WaterController:
 
     def reconfigure(self, config: WaterConfig, *, clear_alert: bool = False) -> None:
         del clear_alert
-        self._was_dry = False
         self._config = config
         self._tracker.configure(config.sources, stale_after=_STALE_AFTER)
         self.refresh()
 
     def start(self) -> None:
         self._tracker.start()
-        self._active = True
         self.refresh()
 
     def stop(self) -> None:
-        self._active = False
-        self._was_dry = False
         self._tracker.stop()
 
     def close(self) -> None:
@@ -159,16 +147,8 @@ class WaterController:
             value, mismatch=self._config.expected_state not in (None, value)
         )
 
-    def set_watering_detection(self, detect: Callable[[str, datetime], bool]) -> None:
-        self._detect = detect
-
     def _update(self, now: datetime) -> None:
         self.current_evaluation = self._read(now)
-        value = self.current_evaluation.value
-        refill = self._was_dry and value == "wet"
-        self._was_dry = self._active and self._config.log_refills and value == "dry"
-        if refill and self._detect is not None:
-            self._detect(self._plant_id, now)
         for listener in list(self._listeners):
             try:
                 listener()

@@ -202,7 +202,7 @@ describe("Sensors section", () => {
       if (msg.type === "smart_plants/plants/list") return { plants: [plant] };
       if (msg.type !== "smart_plants/roles/set_sources") return undefined;
       plant.revision++;
-      plant.roles!.water_presence = { sources: msg.sources as RoleSourceConfig["sources"], expected_state: null, log_refills: false };
+      plant.roles!.water_presence = { sources: msg.sources as RoleSourceConfig["sources"], expected_state: null };
       return { plant };
     });
     await addSensor(el, "water_presence");

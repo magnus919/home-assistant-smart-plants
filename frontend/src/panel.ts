@@ -3150,7 +3150,7 @@ export class SmartPlantsPanel extends LitElement {
   }
   // Settings, Other targets: per-plant thresholds of every configured check
   // other than soil moisture. Editable roles are listed in THRESHOLD_EDITORS.
-  private async _saveWaterSettings(plant: PlantRecord, settings: { expected_state: string | null } | { log_refills: boolean }) {
+  private async _saveWaterSettings(plant: PlantRecord, settings: { expected_state: string | null }) {
     const hass = this.hass;
     if (hass) await this._mutate(() => api.setThresholdOverrides(hass, plant.id, plant.revision, "water_presence", settings));
   }
@@ -4186,8 +4186,6 @@ export class SmartPlantsPanel extends LitElement {
       ${this._expander("other_targets", "mdi:tune-variant", l.t("other_targets.heading"), l.t("other_targets.secondary"), () => this._renderOtherTargets(plant))}
       ${this._expander("more_details", "mdi:tag-outline", l.t("more_details.heading"), l.t("more_details.secondary"), () => html`
         <fieldset ?disabled=${disabled}>${placementEditor(l, edit.placement, v => this._edit({ placement: v }))}
-          ${plant.roles?.water_presence?.sources.length ? html`<label><input type="checkbox" .checked=${plant.roles.water_presence.log_refills}
-            @change=${(event: Event) => void this._saveWaterSettings(plant, { log_refills: (event.target as HTMLInputElement).checked })}>${l.t("water.log")}</label>` : nothing}
           ${wateringDetectionEditor(l, edit.wateringDetection, edit.placement, v => this._edit({ wateringDetection: v }))}
           <label>${l.t("detail.acquired")}<input type="date" .value=${edit.acquired.slice(0, 10)} @input=${(e: Event) => this._edit({ acquired: (e.target as HTMLInputElement).value })}></label>
           <div class="actions">${this._saveButton("identity", l.t("more_details.save_identity"))}</div></fieldset>

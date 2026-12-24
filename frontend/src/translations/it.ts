@@ -601,7 +601,6 @@ export const it: LanguageCatalog = {
   "problem_kind.unexpected_dry": "Asciutto inatteso",
   "water.expected": "Stato previsto",
   "water.any": "Nessuna preferenza",
-  "water.log": "Registra un’annaffiatura al passaggio da asciutto a bagnato",
   "role.water_presence": "Presenza di acqua",
   "role_phrase.water_presence": "presenza di acqua",
   "reading.battery": "Batteria",

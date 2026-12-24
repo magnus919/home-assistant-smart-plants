@@ -111,17 +111,10 @@ class WateringDetector:
             and now - self._last_detected < DETECTION_QUIET
         ):
             return True
-        return recent_watering(now, care_events) is not None
-
-
-def recent_watering(
-    now: datetime, care_events: Iterable[CareEvent]
-) -> CareEvent | None:
-    """Find a logged watering within the shared duplicate window."""
-    for event in care_events:
-        if event.kind != "watering":
-            continue
-        occurred = dt_util.parse_datetime(event.occurred_at)
-        if occurred is not None and abs(now - occurred) < DETECTION_QUIET:
-            return event
-    return None
+        for event in care_events:
+            if event.kind != "watering":
+                continue
+            occurred = dt_util.parse_datetime(event.occurred_at)
+            if occurred is not None and abs(now - occurred) < DETECTION_QUIET:
+                return True
+        return False

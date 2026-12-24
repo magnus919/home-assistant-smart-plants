@@ -600,7 +600,6 @@ export const en = {
   "problem_kind.unexpected_dry": "Unexpectedly dry",
   "water.expected": "Expected state",
   "water.any": "No preference",
-  "water.log": "Log a watering when water presence changes from dry to wet",
   "role.water_presence": "Water presence",
   "role_phrase.water_presence": "water presence",
   "reading.battery": "Battery",

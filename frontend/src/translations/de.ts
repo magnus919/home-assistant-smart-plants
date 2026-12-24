@@ -601,7 +601,6 @@ export const de: Catalog = {
   "problem_kind.unexpected_dry": "Unerwartet trocken",
   "water.expected": "Erwarteter Zustand",
   "water.any": "Keine Vorgabe",
-  "water.log": "Beim Wechsel von trocken zu nass eine Bewässerung eintragen",
   "role.water_presence": "Wasserstand",
   "role_phrase.water_presence": "Wasserstand",
   "reading.battery": "Batterie",

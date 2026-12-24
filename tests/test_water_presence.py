@@ -35,10 +35,12 @@ async def test_shared_tray(hass: HomeAssistant) -> None:
         assert config is not None
         assert config.sources[0].entity_id == tray
         assert config.expected_state is None
-        assert not config.log_refills
+        assert set(config.as_storage()) == {"sources", "expected_state"}
 
 
-async def test_refill_and_reminder_are_independent(hass: HomeAssistant) -> None:
+async def test_tray_transitions_update_reminders_without_logging_waterings(
+    hass: HomeAssistant,
+) -> None:
     entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=SINGLETON_UNIQUE_ID)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -72,7 +74,7 @@ async def test_refill_and_reminder_are_independent(hass: HomeAssistant) -> None:
         a,
         role="water_presence",
         expected_revision=manager.snapshot.plants[a].revision,
-        values={"expected_state": "wet", "log_refills": True},
+        values={"expected_state": "wet"},
     )
     await hass.async_block_till_done()
     assert set(registry.entities) == baseline
@@ -108,7 +110,7 @@ async def test_refill_and_reminder_are_independent(hass: HomeAssistant) -> None:
     assert view(a)["roles"]["water_presence"]["water_state"] == "wet"
     assert view(a)["status"] == "healthy"
     assert not view(b)["care"][0]["is_due"]
-    assert [e.provenance for e in manager.snapshot.plants[a].care_events] == ["sensor"]
+    assert not manager.snapshot.plants[a].care_events
     assert not any(e.kind == "watering" for e in manager.snapshot.plants[b].care_events)
 
     assert len(set(registry.entities) - baseline) == 4
@@ -143,7 +145,7 @@ async def test_wet_source_after_resume_reload_and_replacement(
         plant.id,
         role="water_presence",
         expected_revision=plant.revision,
-        values={"log_refills": True, "expected_state": "dry"},
+        values={"expected_state": "dry"},
     )
     assert plant_overview(manager, plant)["status"] == "healthy"
     plant = await manager.async_disable_plant(
@@ -168,5 +170,5 @@ async def test_wet_source_after_resume_reload_and_replacement(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     restored = entry.runtime_data.manager.snapshot.plants[plant.id]
-    assert restored.role_config("water_presence").log_refills
+    assert restored.role_config("water_presence").expected_state == "dry"
     assert not restored.care_events

@@ -222,13 +222,7 @@ To get a reminder, add a custom reading task such as *Refill tray*. Choose
 it done, the contact must get wet before the reminder can repeat. **Is wet** works
 the other way around. A shared tray may only need one reminder.
 
-To record a refill in a plant's history, turn on the dry-to-wet checkbox under
-**Settings → More details** for that plant. It starts off. A first wet reading,
-including after a disconnect, does not count. Rain can also wet the contact.
-
-Both watering detectors share the six-hour duplicate window and manual entries
-take precedence. As with any watering, **Needs water** and **Too wet** stay off
-for 24 hours. The water contact still reports its current state.
+Rain can also fill the tray, so a wet reading never logs a watering.
 
 ## Add a care task
 

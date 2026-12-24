@@ -2957,7 +2957,6 @@ var xr = {
 	"problem_kind.unexpected_dry": "Unerwartet trocken",
 	"water.expected": "Erwarteter Zustand",
 	"water.any": "Keine Vorgabe",
-	"water.log": "Beim Wechsel von trocken zu nass eine Bewässerung eintragen",
 	"role.water_presence": "Wasserstand",
 	"role_phrase.water_presence": "Wasserstand",
 	"reading.battery": "Batterie",
@@ -4440,7 +4439,6 @@ var xr = {
 	"problem_kind.unexpected_dry": "Unexpectedly dry",
 	"water.expected": "Expected state",
 	"water.any": "No preference",
-	"water.log": "Log a watering when water presence changes from dry to wet",
 	"role.water_presence": "Water presence",
 	"role_phrase.water_presence": "water presence",
 	"reading.battery": "Battery",
@@ -5923,7 +5921,6 @@ var xr = {
 	"problem_kind.unexpected_dry": "Asciutto inatteso",
 	"water.expected": "Stato previsto",
 	"water.any": "Nessuna preferenza",
-	"water.log": "Registra un’annaffiatura al passaggio da asciutto a bagnato",
 	"role.water_presence": "Presenza di acqua",
 	"role_phrase.water_presence": "presenza di acqua",
 	"reading.battery": "Batteria",
@@ -20425,8 +20422,6 @@ var $ = class i extends k {
       ${this._expander("other_targets", "mdi:tune-variant", t.t("other_targets.heading"), t.t("other_targets.secondary"), () => this._renderOtherTargets(e))}
       ${this._expander("more_details", "mdi:tag-outline", t.t("more_details.heading"), t.t("more_details.secondary"), () => D`
         <fieldset ?disabled=${i}>${Ha(t, n.placement, (e) => this._edit({ placement: e }))}
-          ${e.roles?.water_presence?.sources.length ? D`<label><input type="checkbox" .checked=${e.roles.water_presence.log_refills}
-            @change=${(t) => void this._saveWaterSettings(e, { log_refills: t.target.checked })}>${t.t("water.log")}</label>` : O}
           ${Ua(t, n.wateringDetection, n.placement, (e) => this._edit({ wateringDetection: e }))}
           <label>${t.t("detail.acquired")}<input type="date" .value=${n.acquired.slice(0, 10)} @input=${(e) => this._edit({ acquired: e.target.value })}></label>
           <div class="actions">${this._saveButton("identity", t.t("more_details.save_identity"))}</div></fieldset>

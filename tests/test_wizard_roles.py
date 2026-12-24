@@ -233,7 +233,6 @@ async def test_wizard_accepts_one_binary_water_contact(
         assert role == {
             "sources": [{**sources[0], "registry_id": None}],
             "expected_state": None,
-            "log_refills": False,
         }
     else:
         _assert_nothing_created(hass, entry)

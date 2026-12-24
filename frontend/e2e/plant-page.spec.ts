@@ -266,9 +266,7 @@ for (const [state, label] of [["on", "Wet"], ["off", "Dry"]] as const) {
     await expect.poll(() => messages(page, "roles/set_threshold_overrides")).toHaveLength(1);
     await expand(page, "More details");
     const log = page.getByRole("checkbox", { name: /Log a watering when water presence/ });
-    await expect(log).not.toBeChecked();
-    await log.check();
-    await expect.poll(() => messages(page, "roles/set_threshold_overrides")).toHaveLength(2);
+    await expect(log).toHaveCount(0);
   });
 }
 

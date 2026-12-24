@@ -106,7 +106,7 @@ export interface RoleSourceConfig {
 export type RoleSourceInput = RoleSourceConfig;
 
 export interface PlantRoles {
-  water_presence?: { sources: SensorSource[]; expected_state: "dry" | "wet" | null; log_refills: boolean };
+  water_presence?: { sources: SensorSource[]; expected_state: "dry" | "wet" | null };
   moisture: MoistureRoleConfig;
   // Newer backend roles survive older frontend clients without being guessed.
   [role: string]: unknown;
