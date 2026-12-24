@@ -261,6 +261,26 @@ export type CarePhotos = Record<string, CarePhotoMeta>;
 export type CarePhotoSize = "thumb" | "thumb2x" | "large";
 // The most photos a care entry, a plant and all plants together keep.
 export interface CarePhotoLimits { per_entry: number; per_plant: number; total: number }
+// A care entry of the timeline across plants: whose it is, and whether that
+// plant is retired.
+export interface TimelineEvent extends CareEvent { plant_id: string; retired: boolean }
+export interface CareTimelineQuery {
+  plantId?: string | null;
+  kinds?: readonly CareEvent["kind"][];
+  withPhotos?: boolean;
+  // The kinds of which only entries with a photo are asked for.
+  photoKinds?: readonly CareEvent["kind"][];
+  limit?: number;
+}
+export interface CareTimelinePage {
+  events: TimelineEvent[];
+  carePhotos: CarePhotos;
+  // Null on the last page.
+  nextCursor: string | null;
+  // First page only: the kinds that occur and whether any entry has a photo,
+  // for the plant asked for (or all plants), whatever the other filters.
+  facets: { kinds: CareEvent["kind"][]; hasPhotos: boolean } | null;
+}
 export interface CareHistory {
   revision: number;
   events: CareEvent[];

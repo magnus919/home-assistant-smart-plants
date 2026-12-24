@@ -94,7 +94,7 @@ describe("notifications page and dialog", () => {
     const { el } = await mount();
     const items = [...root(el).querySelectorAll("ha-dropdown-item")].map(item => item.getAttribute("value"));
     // Snooze all plants… shows too: the fixture has two active plants.
-    expect(items).toEqual(["add-plant", "notifications", "snooze-all", "integration-options", "documentation"]);
+    expect(items).toEqual(["add-plant", "notifications", "timeline", "snooze-all", "integration-options", "documentation"]);
     expect(itemLabel(menuItem(el))).toBe("Notifications");
     expect(dialogElement(el)).toBeNull();
     expect(pageElement(el)).toBeNull();
@@ -103,7 +103,7 @@ describe("notifications page and dialog", () => {
     const { el } = await mount();
     const menu = root(el).querySelector(".panel-appbar ha-dropdown")!;
     const order = [...menu.children].filter(child => child.slot !== "trigger").map(child => child.getAttribute("value") ?? child.tagName.toLowerCase());
-    expect(order).toEqual(["add-plant", "wa-divider", "notifications", "snooze-all", "wa-divider", "integration-options", "documentation"]);
+    expect(order).toEqual(["add-plant", "wa-divider", "notifications", "timeline", "snooze-all", "wa-divider", "integration-options", "documentation"]);
     const count = menuItem(el).querySelector(".menu-count")!;
     expect(count.getAttribute("slot")).toBe("details");
     expect(count.textContent).toBe("2");

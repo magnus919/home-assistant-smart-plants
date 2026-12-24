@@ -1340,12 +1340,13 @@ class SmartPlantsManager:
             "care_photos": self.care_photos_for(plant.care_events),
         }
 
-    def care_timeline(
+    def care_timeline(  # noqa: PLR0913
         self,
         *,
         plant_id: str | None = None,
         kinds: Collection[str] | None = None,
         with_photos: bool = False,
+        photo_kinds: Collection[str] = (),
         limit: int = 50,
         after: tuple[datetime, str] | None = None,
     ) -> dict[str, Any]:
@@ -1356,9 +1357,10 @@ class SmartPlantsManager:
         first by instant, entries at the same instant by ``id``. ``after`` is
         a parsed ``timeline_cursor``: the page starts right after that
         position, so entries added since the previous page do not shift it.
+        Of the kinds in ``photo_kinds`` only entries with a photo are listed.
         ``facets`` (the kinds present and whether any entry has photos, in
-        the plant scope, regardless of ``kinds`` and ``with_photos``) comes
-        with the first page only.
+        the plant scope, regardless of the filters) comes with the first page
+        only.
         """
         self._raise_if_unavailable()
         records: list[tuple[PlantRecord | ArchivedPlant, bool]]
@@ -1379,7 +1381,7 @@ class SmartPlantsManager:
                 any_photos = any_photos or bool(event.photos)
                 if kinds is not None and event.kind not in kinds:
                     continue
-                if with_photos and not event.photos:
+                if not event.photos and (with_photos or event.kind in photo_kinds):
                     continue
                 instant = event_instant(event)
                 if after is not None and (

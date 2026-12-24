@@ -13,7 +13,7 @@ import type {
   HealthEvaluation, PlantPlacement, PlantSpecies, SensorSource,
   CareHistory, CareEvent, CareTaskInput, CareTaskChanges, CareTaskCompletion, RestPeriod,
   ArchivedPlantSummary, ArchivedPlantView, RestoreCheck, PhotoMeta, PhotoSize,
-  CarePhotos, CarePhotoSize,
+  CarePhotos, CarePhotoSize, CareTimelinePage, CareTimelineQuery, TimelineEvent,
 } from "./types.js";
 import { validCareEvent, validPlant, validPlantList, validResponse, validState } from "./validation.js";
 import { parseOverview } from "./overview-model.js";
@@ -96,6 +96,32 @@ export const api = {
   async careHistory(hass: HomeAssistantLike, plantId: string): Promise<CareHistory> {
     const history = await send<CareHistory>(hass, { type: "smart_plants/care/list", plant_id: plantId });
     return { ...history, care_photos: parseCarePhotos(history.care_photos) };
+  },
+  // One page of the care entries of all plants, live and retired, newest
+  // first. `cursor` is the previous page's `nextCursor`; `facets` come with
+  // the first page only.
+  async careTimeline(hass: HomeAssistantLike, query: CareTimelineQuery, cursor?: string | null): Promise<CareTimelinePage> {
+    const result = await send<{ events?: unknown; care_photos?: unknown; next_cursor?: unknown; facets?: unknown }>(hass, {
+      type: "smart_plants/care/timeline",
+      ...query.plantId ? { plant_id: query.plantId } : {},
+      ...query.kinds?.length ? { kinds: [...query.kinds] } : {},
+      ...query.withPhotos ? { with_photos: true } : {},
+      ...query.photoKinds?.length ? { photo_kinds: [...query.photoKinds] } : {},
+      ...query.limit ? { limit: query.limit } : {},
+      ...cursor ? { cursor } : {},
+    });
+    if (!Array.isArray(result?.events)) throw new ApiError("invalid_response", "Invalid care timeline response.");
+    const events = (result.events as unknown[]).flatMap(item => {
+      if (typeof item !== "object" || item === null) return [];
+      const { plant_id: plantId, retired, ...event } = item as Record<string, unknown>;
+      return typeof plantId === "string" && plantId && validCareEvent(event) ? [{ ...event as unknown as CareEvent, plant_id: plantId, retired: retired === true } satisfies TimelineEvent] : [];
+    });
+    const facets = result.facets as { kinds?: unknown; has_photos?: unknown } | null | undefined;
+    return {
+      events, carePhotos: parseCarePhotos(result.care_photos),
+      nextCursor: typeof result.next_cursor === "string" && result.next_cursor ? result.next_cursor : null,
+      facets: facets && typeof facets === "object" ? { kinds: Array.isArray(facets.kinds) ? facets.kinds.filter((kind): kind is CareEvent["kind"] => typeof kind === "string") : [], hasPhotos: facets.has_photos === true } : null,
+    };
   },
   async addWatering(hass: HomeAssistantLike, plantId: string, revision: number, occurredAt: string, note: string | null): Promise<{ plant: PlantRecord; event: CareEvent }> {
     return send(hass, { type: "smart_plants/care/add_watering", plant_id: plantId, expected_revision: revision, occurred_at: occurredAt, note });
@@ -318,10 +344,11 @@ export const api = {
     return (await api.listWithArchive(hass)).plants;
   },
 
-  // The live plants, how many plants are retired and the photo previews.
+  // The live plants, how many plants are retired, the photo previews and
+  // whether any care entry of a live or retired plant has a photo.
   // `rejected` names the records the panel could not read.
-  async listWithArchive(hass: HomeAssistantLike): Promise<{ plants: PlantRecord[]; rejected: string[]; archivedCount: number; photoMeta: PhotoMeta }> {
-    const result = await send<{ plants: PlantRecord[]; archived_count?: unknown; photo_meta?: unknown }>(hass, {
+  async listWithArchive(hass: HomeAssistantLike): Promise<{ plants: PlantRecord[]; rejected: string[]; archivedCount: number; photoMeta: PhotoMeta; hasCarePhotos: boolean }> {
+    const result = await send<{ plants: PlantRecord[]; archived_count?: unknown; photo_meta?: unknown; has_care_photos?: unknown }>(hass, {
       type: "smart_plants/plants/list",
     });
     const count = result.archived_count;
@@ -330,6 +357,7 @@ export const api = {
       plants: plants as PlantRecord[], rejected,
       archivedCount: typeof count === "number" && Number.isInteger(count) && count > 0 ? count : 0,
       photoMeta: parsePhotoMeta(result.photo_meta),
+      hasCarePhotos: result.has_care_photos === true,
     };
   },
 

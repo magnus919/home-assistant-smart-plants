@@ -1,6 +1,5 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
-import { writeFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { audit } from "./audit.js";
 
 // The care timeline in the packaged artifact, with synthetic data: the With
 // photos chip turns the care history into a timeline, its entries keep their
@@ -13,16 +12,6 @@ const harness = (page: Page) => page.evaluate(() => (window as unknown as Harnes
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
 const timeline = (page: Page) => page.locator("smart-plants-panel .care-history .tl");
 const photoButtons = (page: Page) => timeline(page).getByRole("button", { name: /^Open photo / });
-
-async function audit(page: Page, info: TestInfo, name: string) {
-  const result = await new AxeBuilder({ page }).analyze();
-  const path = info.outputPath(`axe-${name}.json`);
-  await writeFile(path, JSON.stringify(result, null, 2));
-  await info.attach(`axe-${name}`, { path, contentType: "application/json" });
-  process.stdout.write(`AXE ${info.project.name}/${name}: ${result.passes.length} rule passes; ${result.violations.length} violations; ${result.incomplete.length} incomplete (${result.incomplete.map(r => r.id).join(", ") || "none"})\n`);
-  expect(result.violations, `${name}: ${JSON.stringify(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })))}`).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name}: no horizontal scroll`).toBe(true);
-}
 
 // Synthetic dark Home Assistant tokens, to check the timeline inherits them.
 const dark = (page: Page) => page.evaluate(() => {
@@ -41,14 +30,20 @@ async function openTimeline(page: Page) {
 test.beforeEach(async ({ page }) => { page.on("pageerror", error => { throw error; }); });
 test.afterEach(async ({ page }) => { expect((await harness(page)).unexpected).toEqual([]); });
 
-test("the With photos chip shows the timeline by month and day, and All goes back to the list", async ({ page }, info) => {
+test("the With photos chip shows the timeline, and All goes back to the list", async ({ page }, info) => {
   await openTimeline(page);
   const panel = page.locator("smart-plants-panel");
-  await expect(timeline(page).getByRole("heading", { level: 4 })).toHaveCount(2);
+  // A wide screen puts the photos of a year together, a phone goes by month.
+  const wide = info.project.name === "desktop";
+  const periods = await timeline(page).getByRole("heading", { level: 4 }).allTextContents();
+  if (wide) for (const period of periods) expect(period.trim()).toMatch(/^\d{4}$/);
+  else expect(periods).toHaveLength(2);
   const days = timeline(page).getByRole("heading", { level: 5 });
   await expect(days).toHaveCount(2);
   // The plant was acquired 400 days ago: its age shows on each day.
-  await expect(days.first()).toContainText(/· 1 y \d+ m$/);
+  await expect(days.first().locator(".tl-age")).toHaveText(/· 1 y \d+ m$/);
+  // Screen readers hear the age in full words.
+  await expect(days.first().locator(".sr-only")).toHaveText(/^, 1 year(, \d+ months?)?$/);
   await expect(timeline(page).locator(".tl-entry")).toHaveCount(2);
   await expect(photoButtons(page)).toHaveCount(3);
   // The plain watering has no photo and stays out; the list is gone.
@@ -68,6 +63,28 @@ test("an entry on the timeline keeps its options menu", async ({ page }) => {
   await expect(page.locator("smart-plants-panel #care-form")).toBeVisible();
 });
 
+test("the timeline stays at the entry in view, with its focus, when the window changes between wide and narrow", async ({ page }, info) => {
+  await openTimeline(page);
+  test.skip(info.project.name !== "desktop", "Resizes a desktop window");
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const entry = timeline(page).locator(".tl-entry").last();
+  const id = await entry.getAttribute("data-event");
+  const same = timeline(page).locator(`.tl-entry[data-event="${id}"]`);
+  const options = same.getByRole("button", { name: /^Options for / });
+  await options.focus();
+  await entry.locator(".tl-photos button").first().evaluate(photo => photo.scrollIntoView({ block: "center", behavior: "instant" }));
+  // The place is noted once scrolling pauses.
+  await page.waitForTimeout(400);
+  // 900 and 700 have two photos side by side, at different heights.
+  for (const [width, layout] of [[480, 0], [1280, 1], [900, 1], [700, 1], [900, 1]] as const) {
+    await page.setViewportSize({ width, height: 420 });
+    await expect(page.locator("smart-plants-panel .care-history .tl.wide")).toHaveCount(layout);
+    await expect(same.locator(".tl-photos button").first()).toBeInViewport();
+    await expect(options).toBeFocused();
+    await page.waitForTimeout(400);
+  }
+});
+
 test("the viewer pages through every photo of the timeline and closes onto the photo shown last", async ({ page }, info) => {
   await openTimeline(page);
   await photoButtons(page).first().click();
@@ -78,6 +95,7 @@ test("the viewer pages through every photo of the timeline and closes onto the p
   await expect(strip.getByRole("button")).toHaveCount(3);
   await expect(strip.getByRole("button", { name: "Photo 1 of 3" })).toHaveAttribute("aria-current", "true");
   await expect(dialog.getByText(/^Office Aloe · 1 y \d+ m$/)).toBeVisible();
+  await expect(dialog.locator(".meta .sr-only")).toHaveText(/^Office Aloe, 1 year/);
   await audit(page, info, "care-timeline-viewer");
   await page.keyboard.press("End");
   const note = page.getByRole("dialog", { name: /^Note · / });

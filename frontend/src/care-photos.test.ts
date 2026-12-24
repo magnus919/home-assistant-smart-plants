@@ -654,7 +654,10 @@ describe("the care timeline", () => {
     const { panel } = await openTimeline();
     const tl = root(panel).querySelector(".care-history .tl")!;
     expect([...tl.querySelectorAll(".tl-month-h")].map(h => [h.getAttribute("aria-level"), h.textContent?.trim()])).toEqual([["4", "November 2026"], ["4", "October 2026"]]);
-    expect([...tl.querySelectorAll(".tl-day-h")].map(h => h.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Thu, Nov 12 · 1 y 3 m", "Tue, Oct 20 · 1 y 2 m"]);
+    expect([...tl.querySelectorAll(".tl-day-h")].map(h => h.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Thu, Nov 12 · 1 y 3 m, 1 year, 3 months", "Tue, Oct 20 · 1 y 2 m, 1 year, 2 months"]);
+    // The short age is shown; screen readers get it in full words instead.
+    expect(tl.querySelector(".tl-age")?.getAttribute("aria-hidden")).toBe("true");
+    expect(tl.querySelector(".tl-date .sr-only")?.textContent).toBe(", 1 year, 3 months");
     expect([...tl.querySelectorAll(".tl-entry")].map(e => e.querySelector(".tl-title")?.textContent)).toEqual(["Repotting", "Note"]);
     // The plain watering has no photo, so it isn't shown; one row per day, so no times.
     expect(tl.querySelector("time")).toBeNull();
@@ -675,7 +678,8 @@ describe("the care timeline", () => {
     await settle(viewer);
     const shadow = viewer.shadowRoot!;
     expect(shadow.querySelector(".position")?.textContent).toBe("Photo 2 of 3");
-    expect(shadow.querySelector(".meta")?.textContent).toBe("Aloe · 1 y 3 m");
+    expect(shadow.querySelector(".meta [aria-hidden]")?.textContent).toBe("Aloe · 1 y 3 m");
+    expect(shadow.querySelector(".meta .sr-only")?.textContent).toBe("Aloe, 1 year, 3 months");
     const strip = [...shadow.querySelectorAll<HTMLButtonElement>(".strip button")];
     expect(strip.map(b => b.getAttribute("aria-current"))).toEqual(["false", "true", "false"]);
     expect(shadow.querySelector(".strip")?.getAttribute("aria-label")).toBe("All photos in this view");
@@ -730,6 +734,68 @@ describe("the care timeline", () => {
     expect(root(panel).querySelector("sp-photo-viewer")).toBeNull();
     expect(root(panel).querySelector(".care-history .tl")).toBeNull();
     expect(root(panel).activeElement?.id).toBe("care-heading");
+  });
+});
+
+describe("the care timeline, more cases", () => {
+  const OTHER = "0a3ad4c1-3a3b-4d1c-9fd3-2f3c7c0f4a11";
+  const events = () => [
+    careEvent({ photos: [hex(1), hex(2)] }),
+    careEvent({ id: OTHER, kind: "note", occurred_at: "2026-10-20T18:30:00+02:00", local_date: "2026-10-20", payload: { text: "New leaf" }, photos: [hex(3)] }),
+  ];
+  const photos = { [hex(1)]: meta(1), [hex(2)]: meta(2), [hex(3)]: meta(3) };
+  async function openTimeline() {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    const backend = photoBackend(events(), photos);
+    const panel = await mount(backend.h);
+    await click(panel, "Aloe"); await click(panel, "Care"); await click(panel, "With photos");
+    return { panel, ...backend };
+  }
+
+  it("highlights and focuses an entry saved from its options on the timeline, which stays shown", async () => {
+    const timers: Array<() => void> = [];
+    const setTimer = window.setTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: () => void, delay?: number) => {
+      if (delay === 2000) { timers.push(handler); return 0; }
+      return setTimer(handler, delay);
+    }) as typeof window.setTimeout);
+    const { panel } = await openTimeline();
+    const menu = root(panel).querySelector(`.care-history .tl [data-event="${OTHER}"] ha-dropdown`)!;
+    menu.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "edit" } } })); await settle(panel); await settle(panel);
+    const note = root(panel).querySelector<HTMLTextAreaElement | HTMLInputElement>("#care-form textarea, #care-form input[type=text]")!;
+    note.value = "Two new leaves"; note.dispatchEvent(new Event("input", { bubbles: true })); await settle(panel);
+    root(panel).querySelector<HTMLButtonElement>("#care-form .care-actions .save")!.click(); await settle(panel); await settle(panel); await settle(panel);
+    expect(root(panel).querySelector("#care-form")).toBeNull();
+    // Still the timeline: the entry keeps its photo.
+    const card = root(panel).querySelector<HTMLElement>(`.care-history .tl [data-event="${OTHER}"]`)!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain("Two new leaves");
+    expect(card.classList.contains("flash")).toBe(true);
+    expect(root(panel).activeElement).toBe(card);
+    timers.forEach(run => run()); await settle(panel);
+    expect(root(panel).querySelector(`.care-history .tl [data-event="${OTHER}"]`)!.classList.contains("flash")).toBe(false);
+  });
+
+  it("opened on a later photo, shows the photo after it when that one is removed", async () => {
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    const { panel, plant } = await openTimeline();
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== "DELETE") return new Promise<Response>(() => undefined);
+      const event = careEvent({ photos: [hex(1)] }); plant.revision++;
+      return Promise.resolve(Response.json({ plant: { ...structuredClone(sample), revision: plant.revision, care_events: [event] }, event, care_photos: {} }));
+    }));
+    root(panel).querySelectorAll<HTMLButtonElement>(".tl-photos button")[1]!.click(); await settle(panel);
+    let viewer = root(panel).querySelector("sp-photo-viewer")!; await settle(viewer);
+    expect(viewer.shadowRoot!.querySelector(".position")?.textContent).toBe("Photo 2 of 3");
+    plant.care_events = [careEvent({ photos: [hex(1)] }), events()[1]!];
+    viewer.dispatchEvent(new CustomEvent("photo-remove", { detail: { eventId: EVENT_ID, photoId: hex(2) }, bubbles: true, composed: true }));
+    await flush(); await settle(panel); await settle(panel);
+    viewer = root(panel).querySelector("sp-photo-viewer")!; await settle(viewer);
+    // The same place in the list now holds the next photo: the note's.
+    expect(viewer.shadowRoot!.querySelector(".position")?.textContent).toBe("Photo 2 of 2");
+    expect(viewer.shadowRoot!.querySelector("h2")?.textContent).toBe("Note · Oct 20, 2026");
+    viewer.shadowRoot!.querySelector<HTMLButtonElement>("button[aria-label='Close photo']")!.click(); await settle(panel); await settle(panel);
+    expect(root(panel).activeElement?.getAttribute("data-photo")).toBe(hex(3));
   });
 });
 

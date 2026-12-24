@@ -105,24 +105,58 @@ location or camera data. Only administrators can see, add and remove care photos
 
 ### Care timeline
 
-Once a plant has an entry with photos, the chip **With photos** in its **Care history** shows
-those entries as a timeline instead of a list: by month, then by day along a line, with larger
-photos (one photo up to 180 pixels, several side by side). Each day's date shows how old the
-plant was then, for example "Sat, Dec 5 · 1 y 3 m", counted from **Date acquired** in the plant's
-settings; without that date the age is left out. A time shows only when a day has more than one
-entry. **All** or another chip goes back to the list. Plants without photos show no chip and no
-timeline.
+Once a plant has an entry with photos, the chip **With photos** in its **Care history** shows those
+entries as a timeline instead of a list: along a line, newest first. A photo lends its card its
+colour; several photos of an entry share its card. On a phone the entries follow each other by month
+and day, each marked with the icon of its kind of care. On a wide screen the entries of a year stand
+side by side, so you can see the plant grow. Each day's date shows how old the plant was then, for
+example "Sat, Dec 5 · 1 y 3 m", counted from **Date acquired** in the plant's settings; without that
+date the age is left out. On a phone a time shows when a day has more than one entry. **All** or
+another chip goes back to the list. Plants without photos show no chip and no timeline.
 
 - **Edit from the timeline:** each entry has the same **⋮** menu as in the list: **Add photos**,
   **Edit** and **Delete**.
 - **View photos:** a photo opens the viewer, which pages through every photo of the timeline,
   newest entry first, by button, arrow keys, **Home**, **End** or swiping. Below the photo it shows
-  the plant's age that day and a strip of all photos; select one to jump to it. **⋮** >
-  **Remove photo** keeps the viewer open on the next photo. When the plant's last photo is
+  the plant's age that day, what was used, the note, and a strip of all photos; select one to jump
+  to it. **⋮** > **Remove photo** keeps the viewer open on the next photo. When the plant's last photo is
   removed, the history shows the list again. **Esc** closes the viewer and returns to the photo
   shown last.
 - **Retired plants:** the timeline is read-only, without **⋮** on the entries and without
   **Remove photo** in the viewer.
+
+#### All plants
+
+**⋮** > **Care timeline** on the overview opens one timeline for all plants, newest entry first. It
+goes by month; on a wide screen each month shows its photos side by side and below them its entries
+without photos. Once any care entry has a photo, a timeline button in the header opens it too.
+Retired plants are included until you delete them for good; on a phone their entries are marked
+**Retired**.
+
+- **Pick a plant:** the button at the top left shows **All plants** or the plant picked. Retired
+  plants follow at the end of its list. With one plant picked, each day shows the plant's age.
+- **Filter:** the filter button at the top right lists the kinds of care that occur and **Only
+  entries with photos**. At first everything shows except waterings without a photo; tick
+  **Waterings without photos** to add them, or untick **Watering** to leave out all waterings. A
+  change applies at once, and the number on the button says how many settings differ from how it
+  starts; **Reset** goes back to that. The plant and the filters stay as picked until the page is
+  loaded again.
+- **Only waterings without photos so far:** the page says so and offers **Show waterings**.
+- **Entries without a photo** stay small: the plant, the kind of care, what was used, and the note.
+- **Waterings:** while other kinds show too, waterings without a note or photo share one line per
+  day, such as "Aloe 2×, Fern". Days in a row with nothing else share one line with their dates.
+- **Open the plant:** the plant's name on an entry opens its **Care** tab with that entry
+  highlighted, or a retired plant's page. Entries can only be edited there. Back, also the
+  browser's or phone's, returns to the same place on the timeline, with your changes. If the entry
+  is gone, you land on the next older one. A plant opened from the overview or by a link still
+  leads back to the overview.
+- **Older entries** load while you scroll, 50 at a time, or with **Show older**.
+- **View photos:** the viewer pages through the photos of all plants shown, names the plant of
+  each, and loads older ones at the end. It offers **Download** only.
+
+The timeline is read again when you open it or go back to it, when the connection comes back, and
+when you return to the browser tab after a minute or more. Care logged elsewhere meanwhile doesn't
+show at once.
 
 ### Waterings from the soil moisture sensor
 

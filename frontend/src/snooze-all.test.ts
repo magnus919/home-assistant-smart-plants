@@ -89,7 +89,7 @@ describe("Snooze all plants", () => {
     expect(item.textContent).toContain("Snooze all plants…");
     expect(item.querySelector("ha-icon")!.getAttribute("icon")).toBe("mdi:alarm-snooze");
     const values = [...root(el).querySelectorAll("ha-dropdown-item")].map(i => i.getAttribute("value"));
-    expect(values.slice(values.indexOf("notifications"), values.indexOf("integration-options") + 1)).toEqual(["notifications", "snooze-all", "integration-options"]);
+    expect(values.slice(values.indexOf("notifications"), values.indexOf("integration-options") + 1)).toEqual(["notifications", "timeline", "snooze-all", "integration-options"]);
     // The plant page has its own Snooze alerts… item instead.
     root(el).querySelector("smart-plants-overview")!.shadowRoot!.querySelector<HTMLButtonElement>("button.name")!.click(); await settle(el);
     expect(menuItem(el)).toBeNull();

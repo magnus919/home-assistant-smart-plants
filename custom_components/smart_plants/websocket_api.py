@@ -64,9 +64,10 @@ Commands (all admin-only):
   retired plants, or of the one plant ``plant_id`` names (live or retired).
   ``events`` are ``smart_plants/care/list`` events plus ``plant_id`` and
   ``retired`` (bool), newest first by instant, entries at the same instant
-  by ``id``. Optional ``kinds`` (care kinds, each at most once) and
-  ``with_photos`` (only entries with a photo) filter them; ``limit`` (1 to
-  100, default 50) caps the page. ``care_photos`` as for
+  by ``id``. Optional ``kinds`` (care kinds, each at most once),
+  ``with_photos`` (only entries with a photo) and ``photo_kinds`` (care
+  kinds of which only entries with a photo are listed) filter them;
+  ``limit`` (1 to 100, default 50) caps the page. ``care_photos`` as for
   ``smart_plants/care/list``, for the photos of this page. ``next_cursor``
   is ``null`` on the last page; otherwise pass it as ``cursor`` for the
   next one. A cursor marks a position, not an offset: entries added since
@@ -74,8 +75,8 @@ Commands (all admin-only):
   can appear twice or not at all, so a client keeps one copy per ``id``.
   ``facets`` is ``{"kinds": [kind, ...], "has_photos"}`` on the first page
   (no ``cursor``) and ``null`` on later ones: the kinds that occur and
-  whether any entry has a photo, for the plant scope regardless of
-  ``kinds`` and ``with_photos``. A malformed cursor is ``invalid_format``.
+  whether any entry has a photo, for the plant scope regardless of the
+  filters. A malformed cursor is ``invalid_format``.
 * ``smart_plants/roles/set_sources`` -> ``{"plant": PlantView}``
 * ``smart_plants/roles/set_primary`` -> ``{"plant": PlantView}``
 * ``smart_plants/roles/set_aggregation`` -> ``{"plant": PlantView}``
@@ -757,6 +758,7 @@ def _timeline_cursor(value: Any) -> tuple[datetime, str]:
         vol.Optional("plant_id"): _plant_id,
         vol.Optional("kinds"): _timeline_kinds,
         vol.Optional("with_photos", default=False): bool,
+        vol.Optional("photo_kinds"): _timeline_kinds,
         vol.Optional("limit", default=_TIMELINE_DEFAULT_LIMIT): _timeline_limit,
         vol.Optional("cursor"): _timeline_cursor,
     }
@@ -775,6 +777,7 @@ async def _handle_care_timeline(
             plant_id=msg.get("plant_id"),
             kinds=msg.get("kinds"),
             with_photos=msg["with_photos"],
+            photo_kinds=msg.get("photo_kinds", ()),
             limit=msg["limit"],
             after=msg.get("cursor"),
         )

@@ -248,6 +248,11 @@ export function validResponse(msg: Record<string, unknown>, v: unknown): boolean
   if (command === "smart_plants/moisture/evaluation") return evaluation(v.evaluation);
   if (command === "smart_plants/plants/health") return healthEvaluation(v.evaluation);
   if (command === "smart_plants/care/list") return validCareHistory(v);
+  // Entries are checked one by one when parsed; a malformed one is dropped.
+  if (command === "smart_plants/care/timeline") {
+    return Array.isArray(v.events) && v.events.length <= 100 && (v.next_cursor === null || text(v.next_cursor, 128)) &&
+      (v.facets === null || v.facets === undefined || (object(v.facets) && Array.isArray(v.facets.kinds) && typeof v.facets.has_photos === "boolean"));
+  }
   if (["smart_plants/care/add_watering", "smart_plants/care/add", "smart_plants/care/edit"].includes(command)) {
     if (!validPlant(v.plant) || !object(v.plant) || v.plant.id !== msg.plant_id || !validCareEvent(v.event) || !object(v.event) || !Array.isArray(v.plant.care_events)) return false;
     const events = v.plant.care_events as Record<string, unknown>[];
