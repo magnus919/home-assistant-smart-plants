@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
 ### Added
 
 - Each plant has an optional **Last care** sensor showing when it last received care,
@@ -1029,7 +1031,8 @@ First public release.
 - English and German translations for the integration's entities, setup, and repairs. The
   sidebar panel is English-only.
 
-[Unreleased]: https://github.com/mikekuss/home-assistant-smart-plants/compare/0.21.0...HEAD
+[Unreleased]: https://github.com/mikekuss/home-assistant-smart-plants/compare/0.22.0...HEAD
+[0.22.0]: https://github.com/mikekuss/home-assistant-smart-plants/compare/0.21.0...0.22.0
 [0.21.0]: https://github.com/mikekuss/home-assistant-smart-plants/compare/0.20.0...0.21.0
 [0.20.0]: https://github.com/mikekuss/home-assistant-smart-plants/compare/0.19.0...0.20.0
 [0.19.0]: https://github.com/mikekuss/home-assistant-smart-plants/compare/0.18.0...0.19.0
