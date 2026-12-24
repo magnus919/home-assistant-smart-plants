@@ -1467,7 +1467,7 @@ async def test_care_read_script(hass: HomeAssistant, service: str) -> None:
         [
             {
                 "action": f"{DOMAIN}.{service}",
-                "target": {"device_id": _device_id(hass, plant_id)},
+                "data": {"device_id": _device_id(hass, plant_id)},
                 "response_variable": "care",
             }
         ]

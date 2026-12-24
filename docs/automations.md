@@ -130,7 +130,7 @@ private, so take care when sharing responses or automation traces.
 
 ```yaml
 - action: smart_plants.get_care_history
-  target:
+  data:
     device_id: YOUR_PLANT_DEVICE_ID
   response_variable: history
 ```

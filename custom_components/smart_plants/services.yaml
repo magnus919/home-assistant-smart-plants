@@ -65,9 +65,13 @@ unsnooze:
         domain: binary_sensor
 
 get_care_history:
-  target:
-    device:
-      - integration: smart_plants
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          filter:
+            - integration: smart_plants
 
 get_report:
   # Read only, so unlike the other actions it also accepts areas, floors and

@@ -811,7 +811,12 @@
     },
     "get_care_history": {
       "name": "Get care history",
-      "description": "Returns the retained care events for one plant, newest first. Requires administrator access."
+      "description": "Returns the retained care events for one plant, newest first. Requires administrator access.",
+      "fields": {
+        "device_id": {
+          "name": "Plant"
+        }
+      }
     },
     "get_report": {
       "name": "Get plant report",
