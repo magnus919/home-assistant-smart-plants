@@ -64,6 +64,15 @@ unsnooze:
       - integration: smart_plants
         domain: binary_sensor
 
+get_care_history:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          filter:
+            - integration: smart_plants
+
 get_report:
   # Read only, so unlike the other actions it also accepts areas, floors and
   # labels. Without a target the report covers every plant. The entity filter

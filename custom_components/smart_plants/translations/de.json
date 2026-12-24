@@ -809,6 +809,15 @@
       "name": "Hinweise fortsetzen",
       "description": "Beendet die Stummschaltung der Hinweise von Smart-Plants-Pflanzen sofort. Mit der Entität Alle Pflanzen als Ziel endet die Stummschaltung aller Pflanzen."
     },
+    "get_care_history": {
+      "name": "Pflegeverlauf abrufen",
+      "description": "Gibt die gespeicherten Pflegeeinträge einer Pflanze zurück, neueste zuerst. Erfordert Administratorrechte.",
+      "fields": {
+        "device_id": {
+          "name": "Pflanze"
+        }
+      }
+    },
     "get_report": {
       "name": "Pflanzenbericht abrufen",
       "description": "Gibt zurück, welche Pflanzen Wasser brauchen, Probleme haben oder fällige Pflegeaufgaben haben, mit fertigem Titel und Text zum Versenden. Pausierte Pflanzen fehlen.",

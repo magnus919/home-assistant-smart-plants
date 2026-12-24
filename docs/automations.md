@@ -98,6 +98,7 @@ The triggers set these variables, next to Home Assistant's own `trigger.entity_i
 | `smart_plants.skip_care_task` | Care task binary sensors | Skips the current occurrence. Not for reading tasks or paused plants. |
 | `smart_plants.snooze` | Plants, their entities or *All plants* | Snoozes alerts, see [Snooze alerts](#snooze-alerts). |
 | `smart_plants.unsnooze` | Plants, their entities or *All plants* | Ends the snooze now. |
+| `smart_plants.get_care_history` | One plant device | Returns [care history](#read-care-history). Admin only. |
 | `smart_plants.get_report` | Plants, their entities, areas, floors, labels or *All plants* | Returns the [plant report](#plant-report). Changes nothing. |
 
 The first four change plants and need permission to control Smart Plants entities. Members of
@@ -119,6 +120,31 @@ its entities gets one entry. If any target is invalid, nothing is logged. Areas,
 and *All plants* aren't accepted. A `watering` keeps *Needs water* and *Too wet* off for 24 hours from
 `occurred_at`. With a response variable, the action returns `events`, one per entry, with
 `plant_id`, `event_id`, `kind`, `occurred_at` and `task_id`.
+
+## Read care history
+
+**Get care history** returns the retained events for one Smart Plants device, including
+paused plants. Select the plant device, not its moisture sensor. Calls from a user require
+an administrator. Automations without a user can also call this action. Notes can be
+private, so take care when sharing responses or automation traces.
+
+```yaml
+- action: smart_plants.get_care_history
+  data:
+    device_id: YOUR_PLANT_DEVICE_ID
+  response_variable: history
+```
+
+The response includes the plant name (`plant`), `paused`, `plant_id`, `device_id`,
+`summary` and `events` (newest first). Each event contains `event_id` (the ID from
+`log_care`), `kind`, `occurred_at`, `local_date`, `provenance`, `task_id` and `payload`.
+For `kind: note`, read `payload.text`. A watering can include `payload.note`.
+New event kinds may be added, so handle unfamiliar kinds gracefully.
+
+To check for a detected watering, look for
+`kind: watering` and `provenance: sensor` on the date in question. Other origins are
+`manual`, `action` and `automation`. The log holds up to 256 events. An empty list
+means no entries are stored. Older or deleted entries may be absent.
 
 ## Plant report
 

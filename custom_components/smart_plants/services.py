@@ -17,7 +17,8 @@ of its device; for ``log_care`` each entity of a care task stands for the task
 instead. ``snooze`` and ``unsnooze`` also accept the All plants entity as a
 target, meaning every active plant.
 ``get_report`` only returns what the plant entities already show and stays
-open to every user.
+open to every user. Private care reads use Home Assistant's admin service
+registration, which also permits trusted calls without a user.
 """
 
 from __future__ import annotations
@@ -50,7 +51,10 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.service import verify_domain_control
+from homeassistant.helpers.service import (
+    async_register_admin_service,
+    verify_domain_control,
+)
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
@@ -109,6 +113,7 @@ SERVICE_LOG_CARE: Final = "log_care"
 SERVICE_SKIP_CARE_TASK: Final = "skip_care_task"
 SERVICE_SNOOZE: Final = "snooze"
 SERVICE_UNSNOOZE: Final = "unsnooze"
+SERVICE_GET_CARE_HISTORY: Final = "get_care_history"
 SERVICE_GET_REPORT: Final = "get_report"
 
 ATTR_KIND: Final = "kind"
@@ -144,6 +149,13 @@ SNOOZE_SCHEMA = vol.Schema(
     }
 )
 UNSNOOZE_SCHEMA = vol.Schema(cv.TARGET_SERVICE_FIELDS)
+CARE_READ_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): vol.All(
+            cv.ensure_list, [cv.string], vol.Length(min=1, max=1)
+        )
+    }
+)
 GET_REPORT_SCHEMA = vol.Schema(
     {
         **cv.TARGET_SERVICE_FIELDS,
@@ -740,6 +752,40 @@ def _report_target(call: ServiceCall) -> dict[str, Any] | None:
     return target
 
 
+def _care_target(call: ServiceCall) -> tuple[SmartPlantsManager, PlantRecord, str]:
+    """Resolve one plant, allowing paused plants to be inspected."""
+    entry, manager = _loaded_runtime(call.hass)
+    device_id = call.data[ATTR_DEVICE_ID][0]
+    plant = _resolve_plant_device(
+        call.hass, entry, manager, device_id, disabled_key=None
+    )
+    return manager, plant, device_id
+
+
+async def _async_get_care_history(call: ServiceCall) -> ServiceResponse:
+    manager, plant, device_id = _care_target(call)
+    history = manager.care_history(plant.id)
+    return {
+        "plant_id": plant.id,
+        "device_id": device_id,
+        "plant": plant.name,
+        "paused": plant.lifecycle_state == "disabled",
+        "events": [
+            {
+                "event_id": event["id"],
+                "kind": event["kind"],
+                "occurred_at": event["occurred_at"],
+                "local_date": event["local_date"],
+                "provenance": event["provenance"],
+                "task_id": event["task_id"],
+                "payload": event["payload"],
+            }
+            for event in history["events"]
+        ],
+        "summary": history["summary"],
+    }
+
+
 async def _async_get_report(call: ServiceCall) -> ServiceResponse:
     hass = call.hass
     _entry, manager = _loaded_runtime(hass)
@@ -825,6 +871,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_UNSNOOZE, _async_unsnooze, schema=UNSNOOZE_SCHEMA
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_GET_CARE_HISTORY,
+        _async_get_care_history,
+        schema=CARE_READ_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(
         DOMAIN,
