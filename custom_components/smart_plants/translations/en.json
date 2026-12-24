@@ -98,6 +98,9 @@
       "co2": {
         "name": "CO2"
       },
+      "last_care": {
+        "name": "Last care"
+      },
       "last_watered": {
         "name": "Last watered"
       },

@@ -25,15 +25,15 @@ real IDs on the device page (**⋮ > Open device** in the plant's top card in th
 
 - **Soil moisture entities** come with every plant: *Soil moisture*, *Health score*,
   *Needs water*, *Too wet*, *Sensor stale* and the three moisture numbers.
-- **Watering entities** come with every plant: the *Last watered* sensor and the *Watered*
-  button.
+- **Care entities** come with every plant: the *Last care* and *Last watered* sensors and
+  the *Watered* button.
 - **Other readings** get their sensor and problem sensor when you assign the first sensor.
   When you remove all sensors, the entities stay and read unavailable, so their history stays.
 - **Care task entities** exist while the task exists. *Care due* exists while the plant has a
   care task.
 - **All plants** exists once for the whole integration.
 
-All entities are enabled by default, except the moisture numbers, *Last watered*, the
+All entities are enabled by default, except the moisture numbers, *Last care*, *Last watered*, the
 [buttons](#buttons) and the *next due* and *last done* sensors of care tasks. To use one,
 enable it on the device page. Deleting or retiring a plant removes its device and entities.
 
@@ -50,6 +50,7 @@ enable it on the device page. Deleting or retiring a plant removes its device an
 | Soil temperature | First soil temperature sensor | °C | temperature | |
 | CO2 | First CO₂ sensor | ppm | carbon_dioxide | |
 | Battery | First battery sensor | % | battery | |
+| Last care | Always, disabled | | timestamp | `care_type`, `event_id` |
 | Last watered | Always, disabled | | timestamp | |
 
 The reading sensors have the *measurement* state class, so Home Assistant keeps long-term
@@ -58,6 +59,16 @@ valid value.
 
 - The `*_threshold_percent` attributes of *Soil moisture* are the moisture limits in effect.
   Dashboards can read them without the number entities.
+- *Last care* shows when the most recent qualifying care happened. It counts watering
+  logged manually in the care form, fertilizing, pruning, repotting, pest control and
+  completed care tasks. Standalone notes never count. The sensor never copies notes or photos
+  from care entries.
+  Sensor readings can reflect rain, and the *Watered* button and watering actions share
+  the same source as irrigation automations. These waterings still update *Last watered*
+  but do not update *Last care*.
+  The `care_type` attribute gives the entry kind and `event_id` identifies the entry.
+  Edits and deletions update the sensor. With no qualifying entry the state is unknown.
+  Polling can miss intermediate entries. Use the care timeline for the full history.
 - *Last watered* is the time of the last logged watering, the same as the `last_watered`
   attribute of *Needs water*. It's unknown before the first watering.
 - On *Health score*, `configured` lists the readings with sensors (never battery),

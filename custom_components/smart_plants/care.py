@@ -356,6 +356,18 @@ def ordered_events(events: tuple[CareEvent, ...]) -> list[CareEvent]:
     return ordered
 
 
+def latest_care_event(events: tuple[CareEvent, ...]) -> CareEvent | None:
+    """Return the latest care action eligible for the Last care sensor."""
+    eligible = tuple(
+        event
+        for event in events
+        if event.kind in {"fertilizing", "pruning", "repotting", "pest_control", "task"}
+        or (event.kind == "watering" and event.provenance == "manual")
+    )
+    ordered = ordered_events(eligible)
+    return ordered[0] if ordered else None
+
+
 def timeline_cursor(event: CareEvent) -> str:
     """Return the paging position just after ``event`` in ``ordered_events``."""
     return f"{utc_timestamp(event_instant(event))}|{event.id}"

@@ -87,7 +87,7 @@ def _synthetic_sensor() -> Iterator[None]:
 
 # Sensor roles whose entity is disabled by default never attach, so they are
 # not in the manager's entity index.
-_DISABLED_BY_DEFAULT_SENSOR_ROLES = frozenset({"last_watered"})
+_DISABLED_BY_DEFAULT_SENSOR_ROLES = frozenset({"last_watered", "last_care"})
 
 
 def _enabled_sensor_roles() -> int:

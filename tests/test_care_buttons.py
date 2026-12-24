@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from custom_components.smart_plants import button as button_module
 from custom_components.smart_plants import sensor as sensor_module
+from custom_components.smart_plants.care import CareEvent
 from custom_components.smart_plants.const import DOMAIN, SINGLETON_UNIQUE_ID
 from custom_components.smart_plants.manager import SmartPlantsManager
 from custom_components.smart_plants.storage import (
@@ -133,12 +134,14 @@ async def test_new_entities_are_disabled_by_default(hass: HomeAssistant) -> None
 
     entity_ids = [
         _entity_id(hass, "sensor", f"{DOMAIN}:{plant_id}:last_watered"),
+        _entity_id(hass, "sensor", f"{DOMAIN}:{plant_id}:last_care"),
         _entity_id(hass, "button", f"{DOMAIN}:{plant_id}:watered"),
         _task_entity_id(hass, "sensor", plant_id, task_id, "last"),
         _task_entity_id(hass, "button", plant_id, task_id, "done"),
     ]
     assert entity_ids == [
         "sensor.aloe_last_watered",
+        "sensor.aloe_last_care",
         "button.aloe_watered",
         "sensor.aloe_fertilize_last_done",
         "button.aloe_fertilize_done",
@@ -184,6 +187,168 @@ async def test_last_watered_follows_the_care_log(hass: HomeAssistant) -> None:
     assert _timestamp(hass, entity_id) == datetime.fromisoformat(
         "2026-01-02T08:30:00+01:00"
     )
+
+
+async def _enable_last_care(
+    hass: HomeAssistant, entry: MockConfigEntry, plant_id: str
+) -> str:
+    entity_id = _entity_id(hass, "sensor", f"{DOMAIN}:{plant_id}:last_care")
+    assert entity_id is not None
+    er.async_get(hass).async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _entity_id(hass, "sensor", f"{DOMAIN}:{plant_id}:last_care") == entity_id
+    return entity_id
+
+
+def _assert_last_care(
+    hass: HomeAssistant, entity_id: str, event: CareEvent | None
+) -> None:
+    state = hass.states.get(entity_id)
+    assert state is not None
+    attrs = dict(state.attributes)
+    assert attrs.pop("device_class") == "timestamp"
+    assert attrs.pop("friendly_name") == "Aloe Last care"
+    if event is None:
+        assert state.state == STATE_UNKNOWN
+        assert attrs == {}
+    else:
+        timestamp = dt_util.parse_datetime(state.state)
+        assert timestamp is not None
+        assert timestamp.tzinfo is not None
+        assert timestamp == datetime.fromisoformat(event.occurred_at)
+        assert attrs == {"care_type": event.kind, "event_id": event.id}
+
+
+async def test_last_care_tracks_edits_and_deletions(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.manager
+    plant = await manager.async_create_plant(name="Aloe")
+    other = await manager.async_create_plant(name="Basil")
+    await hass.async_block_till_done()
+    last_watered_id = _entity_id(hass, "sensor", f"{DOMAIN}:{plant.id}:last_watered")
+    assert last_watered_id is not None
+    er.async_get(hass).async_update_entity(last_watered_id, disabled_by=None)
+    entity_id = await _enable_last_care(hass, entry, plant.id)
+    manager = entry.runtime_data.manager
+    _assert_last_care(hass, entity_id, None)
+
+    _, note = await manager.async_add_care_event(
+        plant.id,
+        expected_revision=None,
+        kind="note",
+        occurred_at="2026-01-05T00:00:00Z",
+        payload={"text": "Synthetic private note"},
+    )
+    _assert_last_care(hass, entity_id, None)
+
+    _, watering = await manager.async_add_care_event(
+        plant.id,
+        expected_revision=None,
+        kind="watering",
+        occurred_at="2026-01-02T08:30:00+01:00",
+        payload={"note": "Synthetic private watering note"},
+    )
+    _assert_last_care(hass, entity_id, watering)
+
+    _, pruning = await manager.async_add_care_event(
+        plant.id,
+        expected_revision=None,
+        kind="pruning",
+        occurred_at="2026-01-01T08:30:00+01:00",
+        payload={"part": "leaf", "note": None},
+    )
+    _assert_last_care(hass, entity_id, watering)
+    plant, pruning = await manager.async_edit_care_event(
+        plant.id,
+        expected_revision=manager.get_plant(plant.id).revision,
+        event_id=pruning.id,
+        kind=pruning.kind,
+        occurred_at="2026-01-03T08:30:00+01:00",
+        payload={"part": "leaf", "note": None},
+    )
+    _assert_last_care(hass, entity_id, pruning)
+    assert _timestamp(hass, last_watered_id) == datetime.fromisoformat(
+        watering.occurred_at
+    )
+
+    plant, repotting = await manager.async_edit_care_event(
+        plant.id,
+        expected_revision=plant.revision,
+        event_id=pruning.id,
+        kind="repotting",
+        occurred_at=pruning.occurred_at,
+        payload={"container": "pot", "medium": None, "note": None},
+    )
+    _assert_last_care(hass, entity_id, repotting)
+    await manager.async_add_care_event(
+        other.id,
+        expected_revision=None,
+        kind="watering",
+        occurred_at="2026-01-06T08:30:00+01:00",
+        payload={"note": None},
+    )
+    _assert_last_care(hass, entity_id, repotting)
+
+    plant = await manager.async_delete_care_event(
+        plant.id, expected_revision=plant.revision, event_id=repotting.id
+    )
+    _assert_last_care(hass, entity_id, watering)
+    plant = await manager.async_delete_care_event(
+        plant.id, expected_revision=plant.revision, event_id=watering.id
+    )
+    _assert_last_care(hass, entity_id, None)
+    assert plant.care_events == (note,)
+    assert _timestamp(hass, last_watered_id) is None
+
+
+async def test_last_care_survives_reload_and_restore(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data.manager
+    plant = await manager.async_create_plant(name="Aloe")
+    await hass.async_block_till_done()
+    entity_id = await _enable_last_care(hass, entry, plant.id)
+    manager = entry.runtime_data.manager
+
+    plant, event = await manager.async_add_care_event(
+        plant.id,
+        expected_revision=plant.revision,
+        kind="watering",
+        occurred_at="2026-01-02T08:30:00+01:00",
+        payload={"note": None},
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    unique_id = f"{DOMAIN}:{plant.id}:last_care"
+    assert _entity_id(hass, "sensor", unique_id) == entity_id
+    _assert_last_care(hass, entity_id, event)
+
+    manager = entry.runtime_data.manager
+    archived = await manager.async_archive_plant(
+        plant.id, expected_revision=plant.revision
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id) is None
+    assert _entity_id(hass, "sensor", unique_id) is None
+
+    restored = await manager.async_restore_plant(
+        plant.id,
+        expected_revision=archived.revision,
+        name=plant.name,
+        include_sources_in_use=False,
+        expected_name_taken=False,
+        expected_sources_in_use=[],
+    )
+    await hass.async_block_till_done()
+    assert _entity_id(hass, "sensor", unique_id) is not None
+    restored_id = await _enable_last_care(hass, entry, restored.id)
+    _assert_last_care(hass, restored_id, event)
+
+    manager = entry.runtime_data.manager
+    await manager.async_delete_plant(restored.id, expected_revision=restored.revision)
+    await hass.async_block_till_done()
+    assert hass.states.get(restored_id) is None
+    assert _entity_id(hass, "sensor", unique_id) is None
 
 
 @pytest.mark.usefixtures("enable_all")
