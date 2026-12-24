@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The admin action `smart_plants.get_care_history` returns a plant’s care events and their origin.
+
 - **Care timeline** in the overview's menu shows the care of all plants, retired ones included,
   filtered by plant, kind of care and photos. At first it leaves out waterings without a photo;
   the filter adds them. A button in the header opens it once a care entry has a photo.

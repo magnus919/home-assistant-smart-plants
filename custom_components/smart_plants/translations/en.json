@@ -809,6 +809,10 @@
       "name": "Resume alerts",
       "description": "Ends the alert snooze of Smart Plants plants now. Target the All plants entity to end the snooze of every plant."
     },
+    "get_care_history": {
+      "name": "Get care history",
+      "description": "Returns the retained care events for one plant, newest first. Requires administrator access."
+    },
     "get_report": {
       "name": "Get plant report",
       "description": "Returns which plants need water, have problems or have care tasks due, with a ready-to-send title and message. Paused plants are left out.",
