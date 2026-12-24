@@ -123,7 +123,7 @@ and *All plants* aren't accepted. A `watering` keeps *Needs water* and *Too wet*
 
 ## Read care history
 
-**Get care history** returns the stored events for one Smart Plants device, including
+**Get care history** returns the retained events for one Smart Plants device, including
 paused plants. Select the plant device, not its moisture sensor. Calls from a user require
 an administrator. Automations without a user can also call this action. Notes can be
 private, so take care when sharing responses or automation traces.
@@ -135,9 +135,13 @@ private, so take care when sharing responses or automation traces.
   response_variable: history
 ```
 
-The response contains `plant_id`, `device_id`, `summary` and `events` (newest first).
-Each event includes its `id`, `kind`, `occurred_at`, `local_date`, `provenance` and
-`payload` (including `note` when present). To check for a detected watering, look for
+The response includes the plant name (`plant`), `paused`, `plant_id`, `device_id`,
+`summary` and `events` (newest first). Each event contains `event_id` (the ID from
+`log_care`), `kind`, `occurred_at`, `local_date`, `provenance`, `task_id` and `payload`.
+For `kind: note`, read `payload.text`. A watering can include `payload.note`.
+New event kinds may be added, so handle unfamiliar kinds gracefully.
+
+To check for a detected watering, look for
 `kind: watering` and `provenance: sensor` on the date in question. Other origins are
 `manual`, `action` and `automation`. The log holds up to 256 events. An empty list
 means no entries are stored. Older or deleted entries may be absent.
