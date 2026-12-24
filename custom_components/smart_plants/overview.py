@@ -97,8 +97,11 @@ _RANGE_FIELDS: Final = ("min", "target", "max")
 _CLEAR_FIELDS: Final = ("min", "max")
 
 
-def role_reading(role: str, evaluation: Any) -> float | None:
+def role_reading(role: str, evaluation: Any) -> float | str | None:
     """Return a role's aggregated, normalized value, or ``None`` without one."""
+    if role == "water_presence":
+        value = getattr(evaluation, "value", None)
+        return value if isinstance(value, str) and value in ("wet", "dry") else None
     view = _ROLE_VIEWS.get(role)
     if (
         view is None
@@ -163,6 +166,11 @@ def _role_view(
     last_valid_at = getattr(controller, "last_valid_at", None)
     return {
         "value": value,
+        **(
+            {"water_state": evaluation.value if not disabled and evaluation else None}
+            if role == "water_presence"
+            else {}
+        ),
         "unit": view.unit if view is not None else None,
         "state": state,
         "range": _role_range(role, config),

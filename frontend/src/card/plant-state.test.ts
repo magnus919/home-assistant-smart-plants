@@ -47,6 +47,13 @@ describe("plant view", () => {
     expect(plant.overview.roles.illuminance).toMatchObject({ value: 1120, range: { min: 500, max: null } });
     expect(Object.keys(plant.overview.roles)).toEqual(["moisture", "temperature", "illuminance", "battery"]);
   });
+  it("shows the water contact and its verdict without a separate entity", () => {
+    const id = "binary_sensor.office_aloe_sensor_stale";
+    const hass = cardHass({ [id]: { entity_id: id, state: "off", attributes: { sources: 0, water_presence: "dry", stress_problems: { water_presence: "unexpected_dry" } } } });
+    const result = view(hass).overview;
+    expect(result.roles.water_presence).toMatchObject({ water_state: "dry", state: "high" });
+    expect(result.problems).toContainEqual({ role: "water_presence", kind: "unexpected_dry" });
+  });
   it("reads the photo id from the stale sensor", () => {
     const stale = (attributes: Record<string, unknown>, value = "off") => cardHass({ "binary_sensor.office_aloe_sensor_stale": { entity_id: "binary_sensor.office_aloe_sensor_stale", state: value, attributes } });
     const photoId = (hass: ReturnType<typeof cardHass>) => (plantView(hass, DEVICE) as PlantView).photoId;

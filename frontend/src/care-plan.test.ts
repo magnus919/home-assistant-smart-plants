@@ -1258,3 +1258,13 @@ describe("rest settings changed elsewhere", () => {
     expect(backend.h.calls.some(c => c.type === "smart_plants/care_tasks/update")).toBe(false);
   });
 });
+
+it("round trips a two-hour tray task without numeric thresholds", async () => {
+  const { draftSchedule, pickSource } = await import("./care-plan.js");
+  const schedule = { kind: "reading", source: { role: "water_presence" }, condition: "is_dry", value: null, unit: null, reset_value: null, for_minutes: 120 } as const;
+  const draft = draftFromTask({ ...fertilize, schedule });
+  expect(draftSchedule(draft)).toEqual(schedule);
+  expect(scheduleText(l, schedule, null)).toContain("Is dry");
+  expect(draftSchedule({ ...draft, condition: "is_wet" })).toEqual({ ...schedule, condition: "is_wet" });
+  expect(pickSource(draft, { role: "temperature" }, "°C", sample).condition).toBe("below");
+});

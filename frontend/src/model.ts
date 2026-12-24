@@ -648,12 +648,13 @@ export function sourceWarning(source: SensorSource, entities: HAEntity[], states
 // The seven non-moisture roles that accept sources via the generic Sensors section.
 // deviceClass/acceptedUnits drive the picker filter and metadata warnings and
 // must match each role's evaluator so the UI warns before the backend rejects.
-export type SourceRole = "temperature" | "humidity" | "illuminance" | "battery" | "conductivity" | "soil_temperature" | "co2";
+export type SourceRole = "temperature" | "humidity" | "illuminance" | "battery" | "conductivity" | "soil_temperature" | "co2" | "water_presence";
 export interface RoleSourceSpec { role: SourceRole; deviceClass: string; acceptedUnits: string[] }
 export const ROLE_SOURCE_SPECS: readonly RoleSourceSpec[] = [
   { role: "temperature", deviceClass: "temperature", acceptedUnits: ["°C", "°F", "K"] },
   { role: "humidity", deviceClass: "humidity", acceptedUnits: ["%"] },
   { role: "illuminance", deviceClass: "illuminance", acceptedUnits: ["lx"] },
+  { role: "water_presence", deviceClass: "moisture", acceptedUnits: [] },
   { role: "battery", deviceClass: "battery", acceptedUnits: ["%"] },
   // Conductivity source sensors report the micro sign (U+00B5), Greek mu
   // (U+03BC, the HA constant), or ASCII "uS/cm"; accept all three.
@@ -673,6 +674,11 @@ export function emptyRoleSources(role: string): RoleSourceInput {
 // missing or malformed shape, mirroring moistureRole's fail-safe behaviour.
 export function roleSourceConfig(plant: PlantRecord, role: string): RoleSourceConfig | null {
   const c = plant.roles?.[role] as Partial<RoleSourceConfig> | undefined;
+  if (role === "water_presence") {
+    if (!c) return null;
+    if (!Array.isArray(c.sources) || c.sources.length > 1 || !c.sources.every(s => s && typeof s.entity_id === "string" && /^binary_sensor\.[a-z0-9_]+$/.test(s.entity_id) && (s.registry_id === null || typeof s.registry_id === "string"))) return null;
+    return { ...emptyRoleSources(role), sources: c.sources, primary_entity_id: c.sources[0]?.entity_id ?? null };
+  }
   if (!c || !Array.isArray(c.sources) || c.sources.length > 32 ||
       !c.sources.every(s => s && typeof s.entity_id === "string" && /^sensor\.[a-z0-9_]+$/.test(s.entity_id) && (s.registry_id === null || typeof s.registry_id === "string")) ||
       typeof c.aggregation !== "string" || !["primary", "average", "min", "max"].includes(c.aggregation) ||

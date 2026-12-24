@@ -15,10 +15,12 @@ const entities: HAEntity[] = [
   registry(3, "sensor.mock_garden_humidity", { area_id: "garden" }),
   registry(4, "sensor.mock_kitchen_humidity", { area_id: "kitchen" }),
   registry(5, "sensor.aloe_soil_moisture", { platform: "smart_plants", area_id: "kitchen" }),
+  registry(7, "binary_sensor.mock_leak", { area_id: "kitchen" }),
   registry(6, "sensor.mock_kitchen_soil_temperature", { area_id: "kitchen" }),
 ];
 const devices: HADevice[] = [{ id: "kitchen-climate", area_id: "kitchen", identifiers: [["mock", "climate"]] }];
 const states: Record<string, HAState> = Object.fromEntries([
+  reading("binary_sensor.mock_leak", "off", "Sink leak", "moisture", ""),
   reading("sensor.mock_soil", "44", "Rubber Plant Moisture", "moisture", "%"),
   reading("sensor.mock_spare_soil", "12", "Spare Moisture Probe", "moisture", "%"),
   reading("sensor.mock_kitchen_temperature", "21.5", "Kitchen Temperature", "temperature", "°C"),
@@ -116,6 +118,15 @@ describe("three-step creation wizard", () => {
         battery: { sources: [{ entity_id: "sensor.mock_pot_battery", registry_id: null }], primary_entity_id: "sensor.mock_pot_battery" } } });
     expect(Object.keys(creates[0]!.roles as object)).toEqual(["temperature", "battery"]);
     expect(h.calls.some(c => String(c.type).startsWith("smart_plants/roles/"))).toBe(false);
+  });
+
+  it("only offers a nearby leak contact through manual tray assignment", async () => {
+    const el = await mount(harness([]).hass);
+    await fill(el, "Plant name", "Sundew"); await fill(el, "Area", "kitchen"); await click(el, "Next");
+    expect(text(el)).not.toContain("Sink leak");
+    await click(el, "Add another sensor"); await click(el, "Water tray");
+    await fill(el, "Water tray sensor", "binary_sensor.mock_leak");
+    expect(text(el)).toContain("Water tray · now Tray dry");
   });
 
   it("shows suggested air and soil sensors in Fahrenheit", async () => {

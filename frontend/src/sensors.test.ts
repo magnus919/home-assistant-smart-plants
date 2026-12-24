@@ -195,6 +195,31 @@ describe("Sensors section", () => {
     expect(sensorsSection(el).querySelectorAll('[role="alert"]')).toHaveLength(0);
   });
 
+  it("assigns a tray without applying numeric sensor settings", async () => {
+    const tray = { ...tempState(), entity_id: "binary_sensor.mock_tray", state: "on", attributes: { device_class: "moisture", friendly_name: "Bog tray" } };
+    const plant = structuredClone(newPlantView);
+    const { el, calls } = await mountDetail(plant, [], [tray, moistureState()], msg => {
+      if (msg.type === "smart_plants/plants/list") return { plants: [plant] };
+      if (msg.type !== "smart_plants/roles/set_sources") return undefined;
+      plant.revision++;
+      plant.roles!.water_presence = { sources: msg.sources as RoleSourceConfig["sources"], expected_state: null };
+      return { plant };
+    });
+    await addSensor(el, "water_presence");
+    const editor = sensorsSection(el).querySelector("#water_presence-sources-editor")!;
+    const picker = editor.querySelector("select")!;
+    expect([...picker.options].map(o => o.value)).toEqual(["", tray.entity_id]);
+    picker.value = tray.entity_id;
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle(el);
+    [...editor.querySelectorAll("button")].find(b => b.textContent?.startsWith("Save"))!.click();
+    await settle(el);
+    expect(calls.filter(c => String(c.type).startsWith("smart_plants/roles/set_"))).toEqual([
+      { type: "smart_plants/roles/set_sources", plant_id: newPlantView.id, expected_revision: 1, role: "water_presence", sources: [{ entity_id: tray.entity_id, registry_id: null }] },
+    ]);
+    expect(sensorsSection(el).textContent).toContain("Tray wet");
+  });
+
   it("filters the picker by device class and unit, with a show-all fallback", async () => {
     const { el } = await mountDetail(withRoles(), [tempEntity()], [tempState(), moistureState()]);
     await addSensor(el, "temperature");

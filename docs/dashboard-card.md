@@ -37,7 +37,9 @@ grid_options:
 - **Status.** The same status as the panel, with its reason. A snoozed plant shows
   **Snoozed until** and the date, and **Care due** appears while a task is due.
 - **Readings.** The soil moisture bar with its target band, and one chip per other reading. A
-  reading outside its range turns red.
+  reading outside its range turns red. A [water contact](sensors-and-health.md#water-presence)
+  shows **Wet** or **Dry**. The chip turns red only when the reading differs from the
+  expected state. Leave *Sensor stale* enabled for the card to see this reading.
 - **Watering.** When the plant was last watered, and **Watered**.
 
 **Watered** logs a watering, like the `smart_plants.log_care` action. Administrators get

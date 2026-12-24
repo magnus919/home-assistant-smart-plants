@@ -207,3 +207,32 @@ async def test_empty_roles_object_is_accepted(
     assert response["success"], response
     plant = entry.runtime_data.manager.get_plant(response["result"]["plant"]["id"])
     assert dict(plant.extra_roles) == {}
+
+
+@pytest.mark.parametrize(
+    ("device_class", "count", "accepted"),
+    [("moisture", 1, True), ("door", 1, False), ("moisture", 2, False)],
+)
+async def test_wizard_accepts_one_binary_water_contact(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    device_class: str,
+    count: int,
+    *,
+    accepted: bool,
+) -> None:
+    sources = [{"entity_id": f"binary_sensor.mock_tray_{i}"} for i in range(count)]
+    for source in sources:
+        hass.states.async_set(source["entity_id"], "on", {"device_class": device_class})
+    entry, response = await _create(
+        hass, hass_ws_client, roles={"water_presence": {"sources": sources}}
+    )
+    assert response["success"] is accepted
+    if accepted:
+        role = response["result"]["plant"]["roles"]["water_presence"]
+        assert role == {
+            "sources": [{**sources[0], "registry_id": None}],
+            "expected_state": None,
+        }
+    else:
+        _assert_nothing_created(hass, entry)

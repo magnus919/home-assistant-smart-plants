@@ -218,3 +218,15 @@ test("the card survives a registry swap after the loader ran", async ({ page }, 
   expect(await page.evaluate(() => ["sp-status-chip", "sp-moisture-bar", "sp-reading-chip", "smart-plants-plant-card-content"].filter(name => !window.customElements.get(name)))).toEqual([]);
   await audit(page, info, "card-swap");
 });
+
+test("a shared tray appears on the card without admin access", async ({ page }, info) => {
+  for (const [water, label] of [["wet", "Tray wet"], ["dry", "Tray dry"]] as const) {
+    await open(page, `?tray=${water}`);
+    const aloe = card(page, "Office Aloe");
+    const contact = aloe.locator("sp-reading-chip").filter({ hasText: "Water tray" });
+    await expect(contact).toContainText(label);
+    await expect(contact).toHaveAttribute("state", water === "dry" ? "high" : "ok");
+    if (water === "dry") await expect(aloe).toContainText("Tray dry");
+    await audit(page, info, `tray-${water}`);
+  }
+});

@@ -405,7 +405,7 @@ export class SmartPlantsPlantCardContent extends LitElement {
     if (!moisture && !others.length) return nothing;
     return html`<div class="readings">
       ${moisture ? html`<sp-moisture-bar .value=${moisture.value} .range=${moisture.range} .state=${moisture.state} .checkedFrom=${wateringRest(l, o, this._timeZone)} .l=${l}></sp-moisture-bar>` : nothing}
-      ${others.length ? html`<div class="chips">${others.map(([role, r]) => html`<sp-reading-chip .role=${role} .value=${r.value} .unit=${r.unit} .state=${r.state} .range=${r.range} .l=${l}></sp-reading-chip>`)}</div>` : nothing}
+      ${others.length ? html`<div class="chips">${others.map(([role, r]) => html`<sp-reading-chip .role=${role} .waterState=${r.water_state} .value=${r.value} .unit=${r.unit} .state=${r.state} .range=${r.range} .l=${l}></sp-reading-chip>`)}</div>` : nothing}
     </div>`;
   }
 }

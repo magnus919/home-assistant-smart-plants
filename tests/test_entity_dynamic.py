@@ -113,11 +113,14 @@ async def _configure_all_gated_sources(
     exercise the full production entity set.
     """
     from custom_components.smart_plants.roles import (  # noqa: PLC0415
+        require_role,
         source_accepting_roles,
     )
 
     current = manager.get_plant(plant_id)
     for role in source_accepting_roles():
+        if not require_role(role).entities:
+            continue
         current = await manager.async_set_role_sources(
             plant_id,
             role=role,
