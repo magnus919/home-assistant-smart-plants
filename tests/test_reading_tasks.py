@@ -19,6 +19,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -27,6 +28,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from .helpers import plant_device
 from .test_websocket_api import _setup
 
 TEMPERATURE = "sensor.mock_temperature"
@@ -479,6 +481,32 @@ async def test_entity_source_converts_units(hass: HomeAssistant) -> None:
     assert state.state == "off"
     assert state.attributes["status"] == "watching"
     await _unload(hass, entry)
+
+
+async def test_care_plan_reading_task(hass: HomeAssistant) -> None:
+    _entry, manager, plant_id = await _plant(hass, temperature="unavailable")
+    task_id = await _create(hass, manager, plant_id)
+    device = plant_device(dr.async_get(hass), plant_id)
+    assert device is not None
+    for status in ("no_reading", "due"):
+        response = await hass.services.async_call(
+            DOMAIN,
+            "get_care_plan",
+            {"device_id": device.id},
+            blocking=True,
+            return_response=True,
+        )
+        assert response is not None
+        tasks = response["tasks"]
+        assert isinstance(tasks, list)
+        (task,) = tasks
+        assert isinstance(task, dict)
+        assert task["task_id"] == task_id
+        assert task["schedule"] == _reading()
+        assert task["next_due"] is None
+        assert task["status"] == status
+        if status == "no_reading":
+            await _change(hass, 2)
 
 
 async def test_role_without_a_valid_value_has_no_reading(hass: HomeAssistant) -> None:

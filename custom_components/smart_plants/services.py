@@ -87,6 +87,7 @@ from .manager import (
     watering_change,
 )
 from .models import ReadingSchedule
+from .overview import care_view
 from .report import (
     INCLUDE_OPTIONS,
     TEXT_KEYS,
@@ -114,6 +115,7 @@ SERVICE_SKIP_CARE_TASK: Final = "skip_care_task"
 SERVICE_SNOOZE: Final = "snooze"
 SERVICE_UNSNOOZE: Final = "unsnooze"
 SERVICE_GET_CARE_HISTORY: Final = "get_care_history"
+SERVICE_GET_CARE_PLAN: Final = "get_care_plan"
 SERVICE_GET_REPORT: Final = "get_report"
 
 ATTR_KIND: Final = "kind"
@@ -773,6 +775,28 @@ async def _async_get_care_history(call: ServiceCall) -> ServiceResponse:
     }
 
 
+async def _async_get_care_plan(call: ServiceCall) -> ServiceResponse:
+    manager, plant, device_id = _care_target(call)
+    tz = dt_util.get_default_time_zone()
+    states = care_view(manager, plant, tz=tz, today=dt_util.now(tz).date())
+    tasks = {task.id: task for task in plant.care_tasks}
+    for state in states:
+        task = tasks[state["task_id"]]
+        state.update(
+            instructions=task.instructions,
+            schedule=task.schedule.as_storage(),
+            baseline_done_on=task.baseline_done_on,
+            last_done_at=task.last_done_at,
+            last_skipped_on=task.last_skipped_on,
+        )
+    return {
+        "plant_id": plant.id,
+        "device_id": device_id,
+        "tasks": list(states),
+        "rest_period": plant.rest_period.as_storage() if plant.rest_period else None,
+    }
+
+
 async def _async_get_report(call: ServiceCall) -> ServiceResponse:
     hass = call.hass
     _entry, manager = _loaded_runtime(hass)
@@ -864,6 +888,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_GET_CARE_HISTORY,
         _async_get_care_history,
+        schema=CARE_READ_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_GET_CARE_PLAN,
+        _async_get_care_plan,
         schema=CARE_READ_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )

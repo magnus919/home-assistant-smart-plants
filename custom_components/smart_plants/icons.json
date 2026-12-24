@@ -107,6 +107,9 @@
     "get_care_history": {
       "service": "mdi:history"
     },
+    "get_care_plan": {
+      "service": "mdi:calendar-check"
+    },
     "get_report": {
       "service": "mdi:clipboard-text"
     }

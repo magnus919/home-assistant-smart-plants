@@ -99,6 +99,7 @@ The triggers set these variables, next to Home Assistant's own `trigger.entity_i
 | `smart_plants.snooze` | Plants, their entities or *All plants* | Snoozes alerts, see [Snooze alerts](#snooze-alerts). |
 | `smart_plants.unsnooze` | Plants, their entities or *All plants* | Ends the snooze now. |
 | `smart_plants.get_care_history` | One plant device | Returns [care history](#read-care-history). Admin only. |
+| `smart_plants.get_care_plan` | One plant device | Returns the [care plan](#read-the-care-plan). Admin only. |
 | `smart_plants.get_report` | Plants, their entities, areas, floors, labels or *All plants* | Returns the [plant report](#plant-report). Changes nothing. |
 
 The first four change plants and need permission to control Smart Plants entities. Members of
@@ -141,6 +142,25 @@ Each event includes its `id`, `kind`, `occurred_at`, `local_date`, `provenance` 
 `kind: watering` and `provenance: sensor` on the date in question. Other origins are
 `manual`, `action` and `automation`. The log holds up to 256 events. An empty list
 means no entries are stored. Older or deleted entries may be absent.
+
+## Read the care plan
+
+**Get care plan** uses the same single-device target and administrator permissions as
+[Get care history](#read-care-history). It includes tasks that are not due yet.
+
+```yaml
+- action: smart_plants.get_care_plan
+  data:
+    device_id: YOUR_PLANT_DEVICE_ID
+  response_variable: plan
+```
+
+The response includes `plant_id`, `device_id`, `rest_period` and `tasks` in panel order.
+An empty list means the plant has no tasks. Each task has a `task_id`, `type`, `name`,
+`instructions`, `schedule`, `status`, `is_due`, `next_due` and the baseline, last completion
+and skip dates when known. Calendar dates use Home Assistant's time zone.
+For example, look for `type: pests` even when `is_due` is false. For reading-based tasks,
+`next_due` is null. Check `status`, `reading` and the condition in `schedule` instead.
 
 ## Plant report
 

@@ -818,6 +818,15 @@
         }
       }
     },
+    "get_care_plan": {
+      "name": "Pflegeplan abrufen",
+      "description": "Gibt alle geplanten Aufgaben einer Pflanze zurück, auch künftig fällige. Erfordert Administratorrechte.",
+      "fields": {
+        "device_id": {
+          "name": "Pflanze"
+        }
+      }
+    },
     "get_report": {
       "name": "Pflanzenbericht abrufen",
       "description": "Gibt zurück, welche Pflanzen Wasser brauchen, Probleme haben oder fällige Pflegeaufgaben haben, mit fertigem Titel und Text zum Versenden. Pausierte Pflanzen fehlen.",

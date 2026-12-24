@@ -818,6 +818,15 @@
         }
       }
     },
+    "get_care_plan": {
+      "name": "Get care plan",
+      "description": "Returns all scheduled tasks for one plant, including upcoming tasks. Requires administrator access.",
+      "fields": {
+        "device_id": {
+          "name": "Plant"
+        }
+      }
+    },
     "get_report": {
       "name": "Get plant report",
       "description": "Returns which plants need water, have problems or have care tasks due, with a ready-to-send title and message. Paused plants are left out.",
