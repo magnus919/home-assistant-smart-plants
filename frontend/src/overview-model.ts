@@ -230,7 +230,7 @@ export function problemReason(l: Localizer, overview: PlantOverview, problem: Pl
   switch (problem.kind) {
     case "unexpected_dry":
     case "unexpected_wet":
-      return [name, l.t(`problem_kind.${problem.kind}`)].join(" · ");
+      return l.t(`problem_kind.${problem.kind}`);
     case "stale":
       return reading?.last_reported
         ? l.t("reason.stale", { role: name, age: relativeTime(l, reading.last_reported, now) })

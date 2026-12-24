@@ -249,11 +249,11 @@ test("the history card explains a missing recorder and stays out of plants witho
   await audit(page, info, "history-unavailable");
 });
 
-for (const [state, label] of [["on", "Wet"], ["off", "Dry"]] as const) {
+for (const [state, label] of [["on", "Tray wet"], ["off", "Tray dry"]] as const) {
   test(`the tray reads ${label} without a percentage`, async ({ page }, info) => {
     await openPlant(page, "Office Aloe", `?seed&tray=${state}`);
     const row = page.locator("li.li").filter({ hasText: "Bog tray" });
-    await expect(row.locator(".li-title")).toHaveText("Water presence");
+    await expect(row.locator(".li-title")).toHaveText("Water tray");
     await expect(row.locator(".li-value")).toHaveText(label);
     await audit(page, info, "water-presence");
     await dark(page);

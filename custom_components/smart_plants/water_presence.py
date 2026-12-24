@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Self
 from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
-from .models import DEFAULT_STALE_AFTER_SECONDS, SensorSource
+from .models import SensorSource
 from .source_tracker import SourceTracker
 
 if TYPE_CHECKING:
@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from .roles import MeasurementAdapter
 
 _LOGGER = logging.getLogger(__name__)
-_STALE_AFTER = timedelta(seconds=DEFAULT_STALE_AFTER_SECONDS)
 _STATES = {"on": "wet", "off": "dry"}
 
 
@@ -117,7 +116,8 @@ class WaterController:
     def reconfigure(self, config: WaterConfig, *, clear_alert: bool = False) -> None:
         del clear_alert
         self._config = config
-        self._tracker.configure(config.sources, stale_after=_STALE_AFTER)
+        # Change-only contacts have no future reporting deadline.
+        self._tracker.configure(config.sources, stale_after=timedelta(0))
         self.refresh()
 
     def start(self) -> None:
@@ -133,22 +133,20 @@ class WaterController:
     def refresh(self) -> None:
         self._update(dt_util.utcnow())
 
-    def _read(self, now: datetime) -> WaterReading:
+    def _read(self) -> WaterReading:
         source = next(iter(self._tracker.snapshots.values()), None)
         if source is None:
             return WaterReading(reasons=("no_sources",))
         state = source.state
         if state is None or not self._adapter.is_valid(state):
             return WaterReading()
-        if source.last_valid_at is None or now - source.last_valid_at >= _STALE_AFTER:
-            return WaterReading(sensor_stale=True)
         value = _STATES[state.state]
         return WaterReading(
             value, mismatch=self._config.expected_state not in (None, value)
         )
 
-    def _update(self, now: datetime) -> None:
-        self.current_evaluation = self._read(now)
+    def _update(self, _now: datetime) -> None:
+        self.current_evaluation = self._read()
         for listener in list(self._listeners):
             try:
                 listener()

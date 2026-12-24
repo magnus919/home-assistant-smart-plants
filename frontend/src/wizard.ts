@@ -357,7 +357,7 @@ export class SmartPlantsWizard extends LitElement {
   // The role a sensor most likely measures. Temperature sensors named after
   // the soil are offered as soil temperature.
   private roleFor(s: HAState): ReadingRole | null {
-    const role = READING_ROLES.find(r => r !== "soil_temperature" && this.fits(r, s)) ?? null;
+    const role = READING_ROLES.find(r => r !== "soil_temperature" && r !== "water_presence" && this.fits(r, s)) ?? null;
     if (role === "temperature" && /soil|boden/i.test(`${s.entity_id} ${this.friendly(s.entity_id)}`)) return "soil_temperature";
     return role;
   }

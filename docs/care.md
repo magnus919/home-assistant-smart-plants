@@ -218,7 +218,7 @@ To log care from an automation, for example with an NFC tag, use the
 ### Water trays
 
 To get a reminder, add a custom reading task such as *Refill tray*. Choose
-**Water presence**, then **Is dry** and, for example, two hours. After you mark
+**Water tray**, then **Is dry** and, for example, two hours. After you mark
 it done, the contact must get wet before the reminder can repeat. **Is wet** works
 the other way around. A shared tray may only need one reminder.
 
@@ -277,7 +277,7 @@ In the task editor:
 - **Reading.** One of **This plant's sensors**, **Any other sensor…**, or **Weather forecast**
   when Home Assistant has a weather entity with a forecast. A plant sensor follows the plant's
   reading, so the task keeps working when you replace the sensor. Battery isn't offered.
-- **Due when.** **Below** or **Above** a **Value**, or **Is wet** or **Is dry** for water presence.
+- **Due when.** **Below** or **Above** a **Value**, or **Is wet** or **Is dry** for a water tray.
 - **Only after** (under **More options**). The reading must stay on the due side for this many
   hours, 0 to 72. A restart starts the count again.
 - **Due again after** (under **More options**). After Done, the task waits until the reading

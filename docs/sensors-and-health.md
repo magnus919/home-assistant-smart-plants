@@ -19,7 +19,7 @@ names for some: *Temperature*, *Humidity*, *Light* and *Fertilizer level*.
 | CO₂ | `ppm` | 0–10,000 ppm | CO2 stress | Average |
 | Battery | `%` | 0–100 % | Low battery | Lowest |
 
-- These numeric readings use `sensor` entities. For a binary contact see [Water presence](#water-presence).
+- These numeric readings use `sensor` entities. For a binary contact see [Water tray](#water-tray).
 - Smart Plants checks the unit of every reading. It ignores a reading with a missing or other
   unit, a value outside the valid range, `unknown` and `unavailable`.
 - Smart Plants stores temperatures in °C. The panel shows readings, history and species ranges
@@ -32,22 +32,26 @@ names for some: *Temperature*, *Humidity*, *Light* and *Fertilizer level*.
   plant's status comes from its other readings. A plant shows *No sensors* while no sensor is
   assigned, or only a battery sensor, because the battery level says nothing about the plant.
 
-## Water presence
+## Water tray
 
-For pots that share a tray, choose **Sensors → Add sensor → Water presence** on each
-plant and select the same Home Assistant binary moisture sensor. It reads **Wet** (on)
-or **Dry** (off) where the contact sits. It can also mark a water level in a pond.
+For pots that share a tray, choose **Sensors → Add sensor → Water tray** on each
+plant and select the same Home Assistant binary moisture sensor. It reads **Tray wet** (on)
+or **Tray dry** (off) where the contact sits. It can also mark a water level in a pond.
 A dry contact tells you nothing about the moisture inside a pot.
 
 In **Settings → Other targets**, leave **Expected state** at **No preference** to
-just watch the reading. Choose **Wet** or **Dry** to show a problem in the panel
-when the contact reports the opposite. This leaves the numeric health score alone.
-A missing reading is neither wet nor dry. A day without a report makes the reading
-stale, so choose a sensor that reports periodically.
+just watch the reading. Choose **Tray wet** or **Tray dry** to show a problem
+in the panel and on the card when the tray is in the opposite state. This
+does not affect the health score, appear in reports or fire problem triggers.
+For notifications, [set a care reminder](care.md#water-trays).
+
+Contacts that report only changes keep their last wet or dry state, even
+after several days. A missing, unknown or unavailable contact gives no reading.
+In the setup wizard, choose **Add another sensor → Water tray** manually.
+The wizard skips these contacts in suggestions because they may be leak alarms.
 
 The panel reads the source directly through Smart Plants. For automations use
-the original binary sensor. Assigning it adds no entities. You can independently
-[set a reminder](care.md#water-trays).
+the original binary sensor. Assigning it adds no entities.
 
 ## Use several sensors for one reading
 

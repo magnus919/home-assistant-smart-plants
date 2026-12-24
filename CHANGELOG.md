@@ -6,12 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.22.0] - 2026-12-24
-
 ### Added
 
 - Plants can share a binary moisture sensor in a tray or pond. Choose an expected
   state or set a wet or dry reminder.
+
+## [0.22.0] - 2026-12-24
+
+### Added
+
 - **Care timeline** in the overview's menu shows the care of all plants, retired ones included,
   filtered by plant, kind of care and photos. At first it leaves out waterings without a photo;
   the filter adds them. A button in the header opens it once a care entry has a photo.

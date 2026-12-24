@@ -217,7 +217,7 @@ describe("Sensors section", () => {
     expect(calls.filter(c => String(c.type).startsWith("smart_plants/roles/set_"))).toEqual([
       { type: "smart_plants/roles/set_sources", plant_id: newPlantView.id, expected_revision: 1, role: "water_presence", sources: [{ entity_id: tray.entity_id, registry_id: null }] },
     ]);
-    expect(sensorsSection(el).textContent).toContain("Wet");
+    expect(sensorsSection(el).textContent).toContain("Tray wet");
   });
 
   it("filters the picker by device class and unit, with a show-all fallback", async () => {
