@@ -29,6 +29,7 @@ services:
       - ./custom_components:/src/custom_components:ro
       - ./tests:/src/tests:ro
       - ./scripts:/src/scripts:ro
+      - ./docs:/src/docs:ro
       - ./dev/ha-config-seed:/src/dev/ha-config-seed:ro
       - ./pyproject.toml:/src/pyproject.toml:ro
       - ./requirements-dev.txt:/src/requirements-dev.txt:ro

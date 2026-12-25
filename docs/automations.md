@@ -3,6 +3,7 @@
 Smart Plants adds triggers, conditions and actions to the automation editor, under
 **Smart Plants**. You target plants, areas, floors, labels or *All plants*, without entity IDs
 or templates. For two ready-made notifications, see [Notifications](notifications.md).
+To have an assistant write one, see [Use an AI assistant](ai-assistants.md).
 
 > [!IMPORTANT]
 > Smart Plants never switches pumps, valves or other devices. Watering happens only in
@@ -34,6 +35,8 @@ sensor assigned to the plant.
 The problems are `needs_water`, `too_wet`, `sensor_stale`, `temperature_stress`,
 `humidity_stress`, `soil_temperature_stress`, `conductivity_stress`, `co2_stress`, `low_light`
 and `low_battery`.
+
+The task types are `fertilize`, `prune`, `repot`, `pests`, `winter_protection` and `custom`.
 
 - A trigger fires when a problem starts, never when an entity comes back from unavailable. A
   restart, resuming a plant or a sensor that reconnects doesn't fire.

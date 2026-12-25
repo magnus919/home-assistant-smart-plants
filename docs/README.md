@@ -6,6 +6,7 @@
 - [Getting started](getting-started.md): the panel, your first plant, sensors and thresholds
 - [Care](care.md): care log, detected waterings, care reminders and rest periods
 - [Notifications](notifications.md): ready-made notifications from the panel
+- [Use an AI assistant](ai-assistants.md): let an assistant write plant notifications
 - [Dashboard card](dashboard-card.md): a plant on any dashboard
 - [OpenPlantBook](openplantbook.md): optional species data
 
