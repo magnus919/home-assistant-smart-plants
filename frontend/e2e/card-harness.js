@@ -55,6 +55,13 @@ set("binary_sensor.kitchen_basil_care_due", "on", { due_tasks: ["Fertilize"], sn
 // Balcony Lavender: paused, so every entity reads unavailable.
 for (const [domain, key] of keys) if (["moisture", "needs_water", "too_wet", "sensor_stale"].includes(key)) set(`${domain}.balcony_lavender_${key}`, "unavailable", {});
 
+const water = params.get("tray");
+if (water === "wet" || water === "dry") {
+  const attrs = states["binary_sensor.office_aloe_sensor_stale"].attributes;
+  attrs.water_presence = water;
+  attrs.stress_problems = water === "dry" ? { water_presence: "unexpected_dry" } : {};
+}
+
 const record = window.__cardHarness = { calls: [], ws: [], toasts: [], moreInfo: [], navigations: [], fetches: [] };
 const hass = {
   language, locale: { language, number_format: "language", time_format: "language" },

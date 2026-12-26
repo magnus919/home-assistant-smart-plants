@@ -61,6 +61,7 @@ async def async_get_config_entry_diagnostics(
             "care_photo_meta_count": runtime.manager.care_photo_meta_count,
         },
         "reading_care_tasks": _reading_task_summary(runtime.manager),
+        "water": _water_summary(runtime.manager),
     }
 
 
@@ -173,6 +174,38 @@ def _inventory_summary(snapshot: Any) -> dict[str, Any]:
             )
             for event in record.care_events
         ),
+    }
+
+
+def _water_summary(manager: Any) -> dict[str, Any]:
+    """
+    Describe the water sources and the log without names, ids or amounts.
+
+    An entity id or the name of an irrigation can say what the user chose, and
+    when it rained how much says where the user lives.
+    """
+    water = manager.water
+    records = water.log.records
+    kinds: dict[str, int] = {}
+    for record in records:
+        kinds[record.kind] = kinds.get(record.kind, 0) + 1
+    return {
+        "sources": [
+            {
+                "kind": source.kind,
+                "reading": source.reading,
+                "domain": source.entity.entity_id.partition(".")[0],
+                "long_run": source.kind == "irrigation"
+                and water.irrigation_view(source.id)["long_run"],
+                "has_data": water.has_data(source.id),
+                "missing": water.is_missing(source),
+                "plant_mode": source.plant_mode,
+                "listed_plant_count": len(source.plant_ids),
+            }
+            for source in water.sources
+        ],
+        "record_counts": kinds,
+        "gap_count": len(water.log.gaps),
     }
 
 

@@ -182,7 +182,7 @@ describe("winter values logic", () => {
       "Temperature 0–35 °C instead of 10–35 °C", "Soil moisture: same", "Light no alert instead of at least 500 lx", "Fertilizer level: same",
     ]);
     expect(winterWhen(ENGLISH, p)).toBe("Apply during the rest period (Dec–Feb).");
-    expect(winterWhen(ENGLISH, { ...p, placement: { mode: "dormant_storage", exposure: null, rain_exposure: null, container: null } })).toBe("Apply during the rest period (Dec–Feb) or while the placement is dormant storage.");
+    expect(winterWhen(ENGLISH, { ...p, placement: { mode: "dormant_storage", exposure: null, rain_exposure: null, container: null } })).toBe("Apply during the rest period (Dec–Feb) or while the placement is winter quarters.");
     expect(winterWhen(ENGLISH, plant({ winter_thresholds: winterSet }))).toBeNull();
     expect(nextRestStart(p, "2026-11-22")).toBe("2026-12-01");
     expect(nextRestStart(p, "2026-12-22")).toBe("2027-12-01");
@@ -195,10 +195,10 @@ describe("winter values logic", () => {
     expect(localWinterReason(p, "2026-11-22")).toBeNull();
     expect(localWinterReason({ ...p, placement: { mode: "dormant_storage", exposure: null, rain_exposure: null, container: null } }, "2027-01-10")).toBe("dormant_storage");
   });
-  it("names the end of the rest period or dormant storage on the chip", () => {
+  it("names the end of the rest period or winter quarters on the chip", () => {
     const p = plant({ winter_thresholds: winterSet, rest_period: { start_month: 12, end_month: 2 } });
     expect(winterChip(ENGLISH, p, { active: true, reason: "rest_period", until: "2027-02-28", roles: ["temperature"] })).toBe("Winter values until end of February");
-    expect(winterChip(ENGLISH, p, { active: true, reason: "dormant_storage", until: null, roles: ["temperature"] })).toBe("Winter values · dormant storage");
+    expect(winterChip(ENGLISH, p, { active: true, reason: "dormant_storage", until: null, roles: ["temperature"] })).toBe("Winter values · winter quarters");
     expect(winterChip(createLocalizer({ language: "de" }), p, { active: true, reason: "rest_period", until: "2027-02-28", roles: [] })).toBe("Winterwerte bis Ende Februar");
     expect(winterChip(ENGLISH, p, { active: false, reason: null, until: null, roles: ["temperature"] })).toBeNull();
     expect(winterChip(ENGLISH, p, null)).toBeNull();
@@ -209,7 +209,7 @@ describe("winter values logic", () => {
     expect(winterRangeText(ENGLISH, "temperature", { ...reading, normal_range: { min: 10, max: 35 } })).toEqual({ text: "0–35 °C", tooltip: "Winter value. Normally 10–35 °C." });
     expect(winterRangeText(ENGLISH, "illuminance", { ...reading, unit: "lx", range: { min: 0, max: null }, normal_range: { min: 500, max: null } })).toEqual({ text: "No alert", tooltip: "Winter value. Normally at least 500 lx." });
   });
-  it("offers winter values only in dormant storage and only for cold, dark or dry problems", () => {
+  it("offers winter values only in winter quarters and only for cold, dark or dry problems", () => {
     const storage = { mode: "dormant_storage", exposure: null, rain_exposure: null, container: null };
     const cold: PlantOverview = { ...overviewFor(plant()), status: "problem", problems: [{ role: "temperature", kind: "too_cold" }] };
     expect(showWinterHint(plant({ placement: storage }), cold)).toBe(true);
@@ -226,13 +226,13 @@ describe("winter values logic", () => {
     expect(showWinterHint(plant({ rest_period: { start_month: 11, end_month: 2 } }), cold)).toBe(false);
     expect(showWinterHint(plant({ placement: storage, winter_thresholds: winterSet }), cold)).toBe(false);
   });
-  it("words dormant storage so it stays true during the rest period", () => {
+  it("words winter quarters so it stays true during the rest period", () => {
     const storage = { mode: "dormant_storage", exposure: null, rain_exposure: null, container: null };
     const view = { active: true, reason: "dormant_storage" as const, until: null, roles: ["temperature"] };
     const both = plant({ placement: storage, rest_period: { start_month: 12, end_month: 2 }, winter_thresholds: winterSet });
-    expect(winterReasonText(ENGLISH, both, view, "2027-01-15")).toBe("Winter values apply in dormant storage and during the rest period (Dec–Feb):");
-    expect(winterReasonText(ENGLISH, both, view, "2026-06-15")).toContain("Winter values apply in dormant storage:");
-    expect(winterReasonText(ENGLISH, plant({ placement: storage, winter_thresholds: winterSet }), view, "2027-01-15")).toContain("Winter values apply in dormant storage:");
+    expect(winterReasonText(ENGLISH, both, view, "2027-01-15")).toBe("Winter values apply in winter quarters and during the rest period (Dec–Feb):");
+    expect(winterReasonText(ENGLISH, both, view, "2026-06-15")).toContain("Winter values apply in winter quarters:");
+    expect(winterReasonText(ENGLISH, plant({ placement: storage, winter_thresholds: winterSet }), view, "2027-01-15")).toContain("Winter values apply in winter quarters:");
   });
   it("ignores malformed stored winter values", () => {
     expect(winterThresholds(plant({ winter_thresholds: { temperature: { cold_threshold_celsius: 0 } } }))).toBeNull();
@@ -488,7 +488,7 @@ describe("winter values on the plant page", () => {
     await openSettings(el);
     const card = shadow(el).querySelector(".winter-card")!;
     // No rest period and not in dormant storage: winter would never apply.
-    expect(card.querySelector(".winter-never")?.textContent).toContain("Set a rest period or dormant storage to use them.");
+    expect(card.querySelector(".winter-never")?.textContent).toContain("Set a rest period or winter quarters to use them.");
     const toasts: { message: string; action?: { text: string; action: () => void } }[] = [];
     el.addEventListener("hass-notification", e => toasts.push((e as CustomEvent).detail));
     await click(el, "Remove");
@@ -550,21 +550,21 @@ describe("winter values on the plant page", () => {
     expect(shadow(el).querySelector("#winter-box")).toBeNull();
     expect(shadow(el).querySelector(".winter-chip")?.getAttribute("aria-expanded")).toBe("false");
   });
-  it("uses the dormant storage wording when storage applies", async () => {
+  it("uses the winter quarters wording when storage applies", async () => {
     const storage = { mode: "dormant_storage", exposure: null, rain_exposure: null, container: null };
     const { el } = await mount(plant({ winter_thresholds: winterSet, placement: storage, rest_period: { start_month: 12, end_month: 2 } }), p => ({ ...activeOverview(p), winter: { active: true, reason: "dormant_storage", until: null, roles: ["temperature"] } }));
     const chip = shadow(el).querySelector<HTMLButtonElement>(".winter-chip")!;
-    expect(chip.textContent).toContain("Winter values · dormant storage");
+    expect(chip.textContent).toContain("Winter values · winter quarters");
     chip.click(); await settle(el);
-    expect(shadow(el).querySelector("#winter-box")?.textContent).toContain("Winter values apply in dormant storage:");
+    expect(shadow(el).querySelector("#winter-box")?.textContent).toContain("Winter values apply in winter quarters:");
   });
-  it("offers winter values on a cold plant in dormant storage", async () => {
+  it("offers winter values on a cold plant in winter quarters", async () => {
     const storage = { mode: "dormant_storage", exposure: null, rain_exposure: null, container: null };
     const cold = (p: PlantRecord): PlantOverview => ({ ...overviewFor(p), status: "problem", problems: [{ role: "temperature", kind: "too_cold" }],
       roles: { temperature: { value: 5.2, unit: "°C", state: "low", range: { min: 10, target: null, max: 35 }, clear: { min: 12, max: 32 }, last_reported: NOW, sources: ["sensor.mock_temperature"] } } });
     const { el } = await mount(plant({ placement: storage }), cold);
     const reason = shadow(el).querySelector(".header-card .reason")!;
-    expect(reason.textContent?.replace(/\s+/g, " ")).toContain("Temperature 5.2 °C is below the minimum of 10 °C · In dormant storage? Add winter values");
+    expect(reason.textContent?.replace(/\s+/g, " ")).toContain("Temperature 5.2 °C is below the minimum of 10 °C · In winter quarters? Add winter values");
     await click(el, "Add winter values");
     expect(shadow(el).querySelector("dialog.winter-dialog")).not.toBeNull();
   });

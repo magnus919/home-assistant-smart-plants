@@ -7,7 +7,7 @@ import { isDefined } from "./ha-elements.js";
 import type { HaElement } from "./ha-elements.js";
 import { createLocalizer, isMessageKey } from "./localize.js";
 import type { Localizer } from "./localize.js";
-import { builtin, canonicalMoisture, emptyMoisture, keys, manualSpecies, placements, resolveSource, roleSourceSpec, speciesCommonName, tags, validateMoisture, validateTaxonomy } from "./model.js";
+import { asksForRain, builtin, canonicalMoisture, emptyMoisture, keys, manualSpecies, movedTo, placements, rainExposure, rainReach, resolveSource, roleSourceSpec, speciesCommonName, tags, validateMoisture, validateTaxonomy } from "./model.js";
 import type { SourceRole } from "./model.js";
 import { imageAccept, prepareImage } from "./image.js";
 import { READING_ROLES, ROLE_META, formatValue, readingLabel } from "./status.js";
@@ -236,6 +236,8 @@ export class SmartPlantsWizard extends LitElement {
   @state() private latin = "";
   @state() private acquired = "";
   @state() private placement = "";
+  // The answer to "Does rain reach it?", or empty while there is none.
+  @state() private rain: "open" | "covered" | "" = "";
   @state() private category = "";
   @state() private tagText = "";
   @state() private draft: WizardDraft | null = null;
@@ -339,6 +341,7 @@ export class SmartPlantsWizard extends LitElement {
   private valueText(id: string): string {
     const s = this.stateOf(id);
     if (!s || ["unknown", "unavailable", ""].includes(s.state)) return this.l.t("wizard.sensor_unavailable");
+    if (id.startsWith("binary_sensor.")) return this.l.t(s.state === "on" ? "water.wet" : "water.dry");
     const unit = typeof s.attributes.unit_of_measurement === "string" ? s.attributes.unit_of_measurement : "";
     const value = Number(s.state);
     return Number.isFinite(value) ? formatValue(this.l, value, unit) : s.state;
@@ -346,6 +349,7 @@ export class SmartPlantsWizard extends LitElement {
   // Whether a sensor state can feed a role: its device class and unit match
   // what the role's evaluator accepts. The plant's own computed sensors never do.
   private fits(role: ReadingRole, s: HAState): boolean {
+    if (role === "water_presence") return s.entity_id.startsWith("binary_sensor.") && s.attributes.device_class === "moisture" && this.entityById.get(s.entity_id)?.platform !== "smart_plants";
     if (!s.entity_id.startsWith("sensor.") || this.entityById.get(s.entity_id)?.platform === "smart_plants") return false;
     const deviceClass = s.attributes.device_class; const unit = s.attributes.unit_of_measurement;
     if (role === "moisture") return deviceClass === "moisture";
@@ -355,7 +359,7 @@ export class SmartPlantsWizard extends LitElement {
   // The role a sensor most likely measures. Temperature sensors named after
   // the soil are offered as soil temperature.
   private roleFor(s: HAState): ReadingRole | null {
-    const role = READING_ROLES.find(r => r !== "soil_temperature" && this.fits(r, s)) ?? null;
+    const role = READING_ROLES.find(r => r !== "soil_temperature" && r !== "water_presence" && this.fits(r, s)) ?? null;
     if (role === "temperature" && /soil|boden/i.test(`${s.entity_id} ${this.friendly(s.entity_id)}`)) return "soil_temperature";
     return role;
   }
@@ -454,10 +458,14 @@ export class SmartPlantsWizard extends LitElement {
       const source = entry ? { entity_id: entry.entity_id, registry_id: entry.id } : { entity_id, registry_id: null };
       return [role, { sources: [source], primary_entity_id: source.entity_id }];
     }));
-    const placement: PlantPlacement | null = this.placement ? { mode: this.placement, exposure: null, rain_exposure: null, container: null } : null;
+    const placement = this.sitePlacement();
     return structuredClone({ draft_id: draft.draft_id, draft_token: draft.draft_token, expected_revision: 0, confirmed: true, name: this.name.trim(), acquired_at: this.acquired ? new Date(this.acquired).toISOString() : null, area_id: this.area || null, placement, category: this.category.trim() || null, tags: tags(this.tagText), moisture: canonicalMoisture(this.moisture, this.entities),
       ...(this.extras.length ? { roles } : {}),
       ...(this.accepted && this.preview ? { accepted_preview: { preview_token: this.preview.preview_token, provider: this.preview.provider, operation: "select" as const } } : { species: manualSpecies(this.common, this.latin) }) });
+  }
+  private sitePlacement(): PlantPlacement | null {
+    const placement = movedTo(null, this.placement);
+    return placement && this.rain ? { ...placement, rain_exposure: rainExposure(this.rain) } : placement;
   }
   private async create(): Promise<void> {
     if (this.busy || this.blocked || !this.draft) return;
@@ -486,7 +494,7 @@ export class SmartPlantsWizard extends LitElement {
   private restart(): void {
     this.lifecycle++; this.generation++; this.busy = false;
     this.clearPhoto();
-    Object.assign(this, { name: "", area: "", moisture: emptyMoisture(), extras: [], pendingRole: null, roleMenu: false, expanded: new Set(), opened: new Set(), query: "", results: [], searched: false, preview: null, accepted: false, speciesError: "", common: "", latin: "", acquired: "", placement: "", category: "", tagText: "", draft: null, finalRequest: null, rejected: false, created: null, error: "" });
+    Object.assign(this, { name: "", area: "", moisture: emptyMoisture(), extras: [], pendingRole: null, roleMenu: false, expanded: new Set(), opened: new Set(), query: "", results: [], searched: false, preview: null, accepted: false, speciesError: "", common: "", latin: "", acquired: "", placement: "", rain: "", category: "", tagText: "", draft: null, finalRequest: null, rejected: false, created: null, error: "" });
     this.emit("wizard-restart");
     void this.go(1); void this.start();
   }
@@ -523,7 +531,7 @@ export class SmartPlantsWizard extends LitElement {
   }
 
   private renderPlant() {
-    const l = this.l;
+    const l = this.l; const rain = rainReach(this.sitePlacement());
     const language = this.hass?.locale?.language ?? this.hass?.language ?? l.language;
     const capital = (text: string) => text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
     const areaPicker = isDefined("ha-area-picker") && this.hass
@@ -536,9 +544,12 @@ export class SmartPlantsWizard extends LitElement {
       <div class="stack">
         <label class="field">${l.t("wizard.plant_name")}<input required maxlength=${inputMaxLength(200)} autocomplete="off" .value=${this.name} @input=${(e: Event) => { this.name = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void this.next(); }}></label>
         <div>${areaPicker}<div class="helper" id="area-helper">${l.t("wizard.area_helper")}</div></div>
-        <div><div class="field"><label for="placement">${l.t("placement.label")}</label><select id="placement" ?disabled=${this.busy || this.blocked} @change=${(e: Event) => { this.placement = (e.target as HTMLSelectElement).value; }}>
+        <div><div class="field"><label for="placement">${l.t("placement.label")}</label><select id="placement" ?disabled=${this.busy || this.blocked} @change=${(e: Event) => { this.placement = (e.target as HTMLSelectElement).value; this.rain = ""; }}>
           <option value="" ?selected=${!this.placement}>${l.t("common.not_specified")}</option>
           ${placements.map(p => html`<option value=${p} ?selected=${p === this.placement}>${capital(placementLabel(l, p))}</option>`)}</select><ha-icon class="trail" aria-hidden="true" icon="mdi:menu-down"></ha-icon></div></div>
+        ${asksForRain(this.placement) ? html`<div class="field"><label for="rain">${l.t("rain.label")}</label><select id="rain" ?disabled=${this.busy || this.blocked} @change=${(e: Event) => { this.rain = (e.target as HTMLSelectElement).value as "open" | "covered" | ""; }}>
+          ${rain === "unknown" ? html`<option value="" selected>${l.t("common.not_specified")}</option>` : nothing}
+          ${(["open", "covered"] as const).map(v => html`<option value=${v} ?selected=${v === rain}>${l.t(`rain.${v}`)}</option>`)}</select><ha-icon class="trail" aria-hidden="true" icon="mdi:menu-down"></ha-icon></div>` : nothing}
         ${this.renderPhoto()}
       </div>`;
   }
@@ -563,7 +574,7 @@ export class SmartPlantsWizard extends LitElement {
   private sensorPicker(role: ReadingRole, label: string) {
     const l = this.l; const exclude = this.assignedIds;
     if (isDefined("ha-entity-picker") && this.hass) {
-      return html`<ha-entity-picker .hass=${this.hass} .label=${label} .placeholder=${l.t("wizard.search_sensors")} .value=${""} .includeDomains=${["sensor"]} .excludeEntities=${exclude}
+      return html`<ha-entity-picker .hass=${this.hass} .label=${label} .placeholder=${l.t("wizard.search_sensors")} .value=${""} .includeDomains=${[role === "water_presence" ? "binary_sensor" : "sensor"]} .excludeEntities=${exclude}
         .entityFilter=${(s: HAState) => this.fits(role, s)} @value-changed=${(e: CustomEvent<{ value?: string }>) => { if (e.detail.value) this.assign(role, e.detail.value); }}></ha-entity-picker>`;
     }
     const candidates = Object.values(this.states).filter(s => !exclude.includes(s.entity_id) && this.fits(role, s))

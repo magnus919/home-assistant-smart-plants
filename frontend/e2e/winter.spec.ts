@@ -18,19 +18,19 @@ const writes = (page: Page) => page.evaluate(() => (window as unknown as Harness
 test.beforeEach(async ({ page }) => { page.on("pageerror", error => { throw error; }); });
 test.afterEach(async ({ page }) => { expect(await page.evaluate(() => (window as unknown as { __smartPlantsHarness?: WinterHarness }).__smartPlantsHarness?.unexpected ?? [])).toEqual([]); });
 
-test("adds winter values from the dormant storage hint and shows the active chip", async ({ page }, info) => {
+test("adds winter values from the winter quarters hint and shows the active chip", async ({ page }, info) => {
   await page.clock.setFixedTime(new Date("2026-11-22T12:00:00Z"));
   await page.goto(`${url}?seed&reading&dormant&tz=UTC`);
   await button(page, "Office Aloe").click();
   await expect(header(page)).toBeVisible();
   // The plant needs water in dormant storage and has no winter values yet.
-  await expect(header(page).locator(".reason")).toContainText("In dormant storage?");
+  await expect(header(page).locator(".reason")).toContainText("In winter quarters?");
   await expect(header(page).locator(".winter-chip")).toHaveCount(0);
   await header(page).getByRole("button", { name: "Add winter values" }).click();
 
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page).getByRole("heading", { name: "Winter values for Office Aloe" })).toBeFocused();
-  await expect(dialog(page)).toContainText("When: Apply while the placement is dormant storage.");
+  await expect(dialog(page)).toContainText("When: Apply while the placement is winter quarters.");
   await expect(button(page, "Save winter values")).toBeDisabled();
   await audit(page, info, "winter-editor");
   const cold = dialog(page).getByLabel("Too cold below");
@@ -44,13 +44,13 @@ test("adds winter values from the dormant storage hint and shows the active chip
 
   // Winter values apply at once: the chip replaces the hint.
   const chip = header(page).locator(".winter-chip");
-  await expect(chip).toHaveText("Winter values · dormant storage");
-  await expect(header(page).locator(".reason")).not.toContainText("In dormant storage?");
+  await expect(chip).toHaveText("Winter values · winter quarters");
+  await expect(header(page).locator(".reason")).not.toContainText("In winter quarters?");
   await expect(page.locator("smart-plants-panel")).not.toContainText("This plant was changed somewhere else");
   await chip.click();
   await expect(chip).toHaveAttribute("aria-expanded", "true");
   const box = header(page).locator("#winter-box");
-  await expect(box).toContainText("Winter values apply in dormant storage:");
+  await expect(box).toContainText("Winter values apply in winter quarters:");
   await expect(box).toContainText("Temperature 0–35 °C instead of 10–35 °C");
   await expect(header(page).locator(".keyreads .winter-range")).toHaveAttribute("title", "Winter value. Normally 10–30 °C.");
   await audit(page, info, "winter-header");

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final
 
@@ -28,6 +29,26 @@ DETECTION_BASELINE_MAX_AGE: Final = timedelta(hours=24)
 DETECTION_QUIET: Final = timedelta(hours=6)
 
 
+@dataclass(frozen=True, slots=True)
+class Rise:
+    """A sudden rise: the last low reading, and the one that showed it."""
+
+    low: float
+    low_at: datetime
+    value: float
+    at: datetime
+
+
+def watered_near(care_events: Iterable[CareEvent], when: datetime) -> bool:
+    """Return whether a watering is logged within the quiet time of ``when``."""
+    return any(
+        event.kind == "watering"
+        and (occurred := dt_util.parse_datetime(event.occurred_at)) is not None
+        and abs(when - occurred) < DETECTION_QUIET
+        for event in care_events
+    )
+
+
 class WateringDetector:
     """
     Watch the plant's soil moisture for the jump a watering causes.
@@ -41,6 +62,8 @@ class WateringDetector:
     def __init__(self) -> None:
         self._samples: deque[tuple[datetime, float]] = deque()
         self._last_detected: datetime | None = None
+        # The rise ``observe`` returned True for last.
+        self.rise: Rise | None = None
 
     def reset(self) -> None:
         """
@@ -62,6 +85,12 @@ class WateringDetector:
         self._record(now, value)
         if value - lowest < DETECTION_RISE_POINTS:
             return False
+        low_at = max(
+            moment
+            for moment, sample in self._samples
+            if value - sample >= DETECTION_RISE_POINTS
+        )
+        self.rise = Rise(lowest, low_at, value, now)
         # The rise is used up either way, so it can't count twice.
         self._samples.clear()
         self._samples.append((now, value))
@@ -69,6 +98,10 @@ class WateringDetector:
             return False
         self._last_detected = now
         return True
+
+    def forget_detected(self) -> None:
+        """Let the next rise count even soon after this one."""
+        self._last_detected = None
 
     def still_reads(self, now: datetime) -> None:
         """
@@ -111,10 +144,4 @@ class WateringDetector:
             and now - self._last_detected < DETECTION_QUIET
         ):
             return True
-        for event in care_events:
-            if event.kind != "watering":
-                continue
-            occurred = dt_util.parse_datetime(event.occurred_at)
-            if occurred is not None and abs(now - occurred) < DETECTION_QUIET:
-                return True
-        return False
+        return watered_near(care_events, now)

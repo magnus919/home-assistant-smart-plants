@@ -6,15 +6,38 @@ import { withinChars } from "./text.js";
 
 export const keys = ["min", "target", "max"] as const;
 export const builtin = { min: 15, target: 35, max: 55 };
-export const placements = ["indoor", "outdoor", "balcony", "greenhouse", "covered_outdoor", "dormant_storage"];
-// Placements where rain can't reach the pot, so a sudden rise of the soil
-// moisture is a watering. Matches WATERING_DETECTION_PLACEMENTS in models.py.
-export const wateringDetectionPlacements: readonly string[] = ["indoor", "greenhouse"];
+// The placements to choose from. "covered_outdoor" from earlier versions stays
+// stored and shows as outdoors with the rain question answered "no".
+export const placements = ["indoor", "greenhouse", "shed", "balcony", "outdoor", "dormant_storage"];
+export const shownPlacement = (mode: string): string => mode === "covered_outdoor" ? "outdoor" : mode;
+// Placements that can have a roof or not, so the plant's settings ask.
+export const asksForRain = (mode: string | undefined): boolean => mode !== undefined && ["balcony", "outdoor"].includes(shownPlacement(mode));
+export type RainReach = "open" | "covered" | "unknown";
+// Whether rain reaches the plant, from its stored placement. The only place
+// that reads the stored values for it; gives the same answers as rain_reach()
+// in models.py.
+export function rainReach(placement: PlantPlacement | null): RainReach {
+  if (!placement) return "unknown";
+  const rain = placement.rain_exposure;
+  switch (placement.mode) {
+    case "indoor": case "greenhouse": case "shed": case "dormant_storage": return "covered";
+    case "outdoor": return rain === "none" ? "covered" : "open";
+    case "covered_outdoor": return rain === "full" ? "open" : "covered";
+    case "balcony": return rain === "full" ? "open" : rain === "none" ? "covered" : "unknown";
+    default: return "unknown";
+  }
+}
+// The placement after choosing another one: the rain question starts over,
+// sun exposure and container stay.
+export function movedTo(placement: PlantPlacement | null, mode: string): PlantPlacement | null {
+  return mode ? { mode, exposure: placement?.exposure ?? null, rain_exposure: null, container: placement?.container ?? null } : null;
+}
+// The stored rain exposure for an answer to "Does rain reach it?".
+export const rainExposure = (reach: "open" | "covered"): string => reach === "open" ? "full" : "none";
 // Whether a sudden rise of the soil moisture logs a watering: the plant's own
-// choice, or else its placement.
+// choice, or else on where rain can't reach the plant.
 export function detectsWaterings(choice: boolean | null | undefined, placement: PlantPlacement | null): boolean {
-  if (typeof choice === "boolean") return choice;
-  return placement !== null && wateringDetectionPlacements.includes(placement.mode);
+  return typeof choice === "boolean" ? choice : rainReach(placement) === "covered";
 }
 // The non-moisture problem binaries surfaced by the read-only diagnostics section.
 // Moisture problems (needs_water, too_wet, sensor_stale) are already summarized
@@ -648,12 +671,13 @@ export function sourceWarning(source: SensorSource, entities: HAEntity[], states
 // The seven non-moisture roles that accept sources via the generic Sensors section.
 // deviceClass/acceptedUnits drive the picker filter and metadata warnings and
 // must match each role's evaluator so the UI warns before the backend rejects.
-export type SourceRole = "temperature" | "humidity" | "illuminance" | "battery" | "conductivity" | "soil_temperature" | "co2";
+export type SourceRole = "temperature" | "humidity" | "illuminance" | "battery" | "conductivity" | "soil_temperature" | "co2" | "water_presence";
 export interface RoleSourceSpec { role: SourceRole; deviceClass: string; acceptedUnits: string[] }
 export const ROLE_SOURCE_SPECS: readonly RoleSourceSpec[] = [
   { role: "temperature", deviceClass: "temperature", acceptedUnits: ["°C", "°F", "K"] },
   { role: "humidity", deviceClass: "humidity", acceptedUnits: ["%"] },
   { role: "illuminance", deviceClass: "illuminance", acceptedUnits: ["lx"] },
+  { role: "water_presence", deviceClass: "moisture", acceptedUnits: [] },
   { role: "battery", deviceClass: "battery", acceptedUnits: ["%"] },
   // Conductivity source sensors report the micro sign (U+00B5), Greek mu
   // (U+03BC, the HA constant), or ASCII "uS/cm"; accept all three.
@@ -673,6 +697,11 @@ export function emptyRoleSources(role: string): RoleSourceInput {
 // missing or malformed shape, mirroring moistureRole's fail-safe behaviour.
 export function roleSourceConfig(plant: PlantRecord, role: string): RoleSourceConfig | null {
   const c = plant.roles?.[role] as Partial<RoleSourceConfig> | undefined;
+  if (role === "water_presence") {
+    if (!c) return null;
+    if (!Array.isArray(c.sources) || c.sources.length > 1 || !c.sources.every(s => s && typeof s.entity_id === "string" && /^binary_sensor\.[a-z0-9_]+$/.test(s.entity_id) && (s.registry_id === null || typeof s.registry_id === "string"))) return null;
+    return { ...emptyRoleSources(role), sources: c.sources, primary_entity_id: c.sources[0]?.entity_id ?? null };
+  }
   if (!c || !Array.isArray(c.sources) || c.sources.length > 32 ||
       !c.sources.every(s => s && typeof s.entity_id === "string" && /^sensor\.[a-z0-9_]+$/.test(s.entity_id) && (s.registry_id === null || typeof s.registry_id === "string")) ||
       typeof c.aggregation !== "string" || !["primary", "average", "min", "max"].includes(c.aggregation) ||

@@ -7,6 +7,7 @@ import type { TimelineFilter } from "./timeline-model.js";
 import { TIMELINE_PAGE, resetTimelineChoice, timelineChoice } from "./views/timeline.js";
 import type { SmartPlantsTimeline, TimelineOpenDetail } from "./views/timeline.js";
 import { harness, sample, settle } from "./test-helpers.js";
+import type { WaterDay } from "./water-model.js";
 import type { ArchivedPlantSummary, CareEvent, HomeAssistantLike, PlantRecord } from "./types.js";
 
 const hex = (n: number) => n.toString(16).padStart(32, "0");
@@ -23,7 +24,7 @@ const basil: ArchivedPlantSummary = { id: "basil", revision: 2, name: "Basil", c
 
 // A backend that pages `entries` like the real command and records each
 // timeline request.
-function backend(entries: Entry[], options: { retired?: ArchivedPlantSummary[]; fail?: (msg: Record<string, unknown>) => boolean; hasCarePhotos?: boolean } = {}) {
+function backend(entries: Entry[], options: { retired?: ArchivedPlantSummary[]; fail?: (msg: Record<string, unknown>) => boolean; hasCarePhotos?: boolean; water?: WaterDay[] } = {}) {
   const requests: Record<string, unknown>[] = [];
   const h = harness([aloe, fern], msg => {
     if (msg.type === "smart_plants/plants/list") return { plants: [aloe, fern], archived_count: options.retired?.length ?? 0, has_care_photos: options.hasCarePhotos ?? entries.some(e => e.photos?.length) };
@@ -37,7 +38,8 @@ function backend(entries: Entry[], options: { retired?: ArchivedPlantSummary[]; 
     const limit = Number(msg.limit ?? 50); const page = list.slice(0, limit);
     const care_photos = Object.fromEntries(page.flatMap(e => e.photos ?? []).map(id => [id, meta(parseInt(id, 16))]));
     return { events: structuredClone(page), care_photos, next_cursor: list.length > limit ? page.at(-1)!.id : null,
-      facets: msg.cursor ? null : { kinds: [...new Set(scope.map(e => e.kind))], has_photos: scope.some(e => e.photos?.length) } };
+      facets: msg.cursor ? null : { kinds: [...new Set(scope.map(e => e.kind))], has_photos: scope.some(e => e.photos?.length), ...options.water ? { water: [...new Set(options.water.map(day => day.kind))] } : {} },
+      ...msg.water ? { water: options.water!.filter(day => (msg.water as string[]).includes(day.kind)), ...msg.care === false ? { events: [] } : {} } : {} };
   });
   return { ...h, requests };
 }
@@ -110,7 +112,7 @@ describe("api.careTimeline", () => {
     expect(page.events.map(e => e.id)).toEqual([good.id]);
     expect(page.events[0]).toMatchObject({ plant_id: "aloe", retired: false });
     expect(page.nextCursor).toBe("c1");
-    expect(page.facets).toEqual({ kinds: ["note"], hasPhotos: true });
+    expect(page.facets).toEqual({ kinds: ["note"], hasPhotos: true, water: [] });
     expect(Object.keys(page.carePhotos)).toEqual([hex(1)]);
     await api.careTimeline(hass, { plantId: "aloe", kinds: ["note", "pruning"] }, "c1");
     expect(send.mock.calls[1]![0]).toEqual({ type: "smart_plants/care/timeline", plant_id: "aloe", kinds: ["note", "pruning"], cursor: "c1" });
@@ -786,4 +788,39 @@ describe("the care timeline in the panel", () => {
   });
 
   function photoEntries() { return [entry(1, "aloe", "2026-11-12", { photos: [hex(1)] })]; }
+});
+
+describe("rain and irrigation in the timeline", () => {
+  const wet: WaterDay[] = [
+    { id: "rain-2026-11-11", kind: "rain", date: "2026-11-11", at: "2026-11-11T00:00:00Z", amount_mm: 8, estimated: false, name: null, runs: 0, long_run: false, minutes: null, plant_ids: ["aloe", "fern"] },
+    { id: "irrigation-s-2026-11-10", kind: "irrigation", date: "2026-11-10", at: "2026-11-10T06:00:00Z", amount_mm: null, estimated: false, name: "Drip line", runs: 2, long_run: false, minutes: 40, plant_ids: ["fern"] },
+  ];
+  const option = (page: SmartPlantsTimeline, label: string) => [...shadow(page).querySelectorAll<HTMLElement>(".fopt")].find(item => item.textContent?.trim() === label)?.querySelector("input");
+  const show = async (page: SmartPlantsTimeline, label: string) => { option(page, label)!.click(); await flushTimers(page); };
+  const titles = (page: SmartPlantsTimeline) => [...shadow(page).querySelectorAll("[data-kind=rain], [data-kind=irrigation]")].map(row => row.querySelector(".tl-line")?.textContent?.replace(/\s+/g, " ").trim());
+
+  const openFilter = async (page: SmartPlantsTimeline) => { shadow(page).querySelector<HTMLButtonElement>("button.fbtn")!.click(); await settle(page); };
+
+  it("offers no such filter without rain or irrigation", async () => {
+    const { hass } = backend([entry(1, "aloe", "2026-11-12")]); const page = await mountPage(hass); await openFilter(page);
+    expect(option(page, "Rain")).toBeUndefined(); expect(option(page, "Irrigation")).toBeUndefined();
+  });
+  it("leaves both out at first and shows them with their plants", async () => {
+    const { hass, requests } = backend([entry(1, "aloe", "2026-11-12")], { water: wet }); const page = await mountPage(hass); await openFilter(page);
+    expect(requests[0]).not.toHaveProperty("water"); expect(titles(page)).toEqual([]); expect(option(page, "Rain")!.checked).toBe(false);
+    await show(page, "Rain"); expect(requests.at(-1)).toMatchObject({ water: ["rain"] }); expect(titles(page)).toEqual(["Rain 8 mmAloe, Fern"]);
+    await show(page, "Irrigation"); expect(titles(page)).toEqual(["Rain 8 mmAloe, Fern", "Irrigation 2×, 40 minDrip line · Fern"]);
+    expect(activeFilters(timelineChoice.filter, ["note"], ["rain", "irrigation"])).toBe(2);
+  });
+  it("says when an irrigation was on for unusually long", async () => {
+    const { hass } = backend([entry(1, "aloe", "2026-11-12")], { water: [{ ...wet[1]!, runs: 1, long_run: true, minutes: 1440 }] }); const page = await mountPage(hass); await openFilter(page);
+    await show(page, "Irrigation"); expect(titles(page)).toEqual(["Irrigation, 24 hrDrip line · On for unusually long · Fern"]);
+  });
+  it("shows water alone when every kind of care is off", async () => {
+    const { hass, requests } = backend([entry(1, "aloe", "2026-11-12")], { water: wet }); const page = await mountPage(hass); await openFilter(page);
+    await show(page, "Note"); expect(titles(page)).toEqual([]);
+    await show(page, "Rain");
+    expect(titles(page)).toEqual(["Rain 8 mmAloe, Fern"]); expect(shadow(page).querySelector(".tl-entry")).toBeNull();
+    expect(requests.at(-1)).toMatchObject({ water: ["rain"] });
+  });
 });

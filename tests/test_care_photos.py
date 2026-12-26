@@ -824,19 +824,18 @@ def _photo(index: int) -> str:
 
 def test_photos_of_a_replaced_detected_watering_move_to_the_logged_one() -> None:
     other = _event(10, photos=(_photo(9),))
-    detected = _detected(2, 0, (_photo(1), _photo(2)))
-    plain = _detected(3, 10)
-    later = _detected(4, 20, (_photo(3),))
-    plant = _plant_of(other, detected, plain, later)
+    detected = _detected(2, 20, (_photo(1), _photo(2)))
+    earlier = _detected(3, 0, (_photo(3),))
+    plant = _plant_of(other, detected, earlier)
 
     updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00")
 
-    # One watering is left: the logged one, with every detected photo in
-    # stored order. The other entry keeps its photo.
-    assert updated.care_events == (other, event)
+    # The logged one replaces the closest detected one and takes its photos.
+    # The other entries keep theirs.
+    assert updated.care_events == (other, earlier, event)
     assert event.provenance == "manual"
     assert event.payload["note"] == "Rain water"
-    assert event.photos == (_photo(1), _photo(2), _photo(3))
+    assert event.photos == (_photo(1), _photo(2))
     assert updated.revision == plant.revision + 1
     assert sorted(care_photo_ids(updated.care_events)) == sorted(
         care_photo_ids(plant.care_events)
@@ -850,29 +849,32 @@ def test_photos_of_a_replaced_detected_watering_move_to_the_logged_one() -> None
     assert CareEvent.from_storage(event.as_storage()) == event
 
 
-def test_a_detected_watering_whose_photos_do_not_fit_stays() -> None:
-    first = _detected(1, 0, (_photo(1), _photo(2), _photo(3)))
-    too_many = _detected(2, 10, (_photo(4), _photo(5)))
-    fits = _detected(3, 20, (_photo(6),))
-    plant = _plant_of(first, too_many, fits)
-
-    updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00")
-
-    assert event.photos == (_photo(1), _photo(2), _photo(3), _photo(6))
-    assert len(event.photos) == CARE_PHOTO_MAX_PER_ENTRY
-    # The entry that did not fit is kept whole, not split.
-    assert updated.care_events == (too_many, event)
-    assert sorted(care_photo_ids(updated.care_events)) == sorted(
-        care_photo_ids(plant.care_events)
-    )
-
-
 def test_photos_of_the_new_entry_count_toward_the_limit() -> None:
     detected = _detected(1, 0, (_photo(1), _photo(2), _photo(3)))
     plant = _plant_of(detected)
     logged = CareEvent.from_storage(
         {
             **_detected(2, 30, (_photo(4), _photo(5))).as_storage(),
+            "provenance": "manual",
+        }
+    )
+
+    kept, event = manager_module._without_detected_watering(plant, logged)
+
+    # The entry that did not fit is kept whole, not split.
+    assert kept is plant
+    assert event is logged
+
+
+def test_a_farther_detected_watering_is_not_taken_when_the_closest_does_not_fit() -> (
+    None
+):
+    farther = _detected(1, 0, (_photo(1),))
+    closest = _detected(2, 20, (_photo(2), _photo(3), _photo(4)))
+    plant = _plant_of(farther, closest)
+    logged = CareEvent.from_storage(
+        {
+            **_detected(3, 30, (_photo(5), _photo(6))).as_storage(),
             "provenance": "manual",
         }
     )
@@ -889,7 +891,7 @@ def _noted(event: CareEvent, note: str) -> CareEvent:
 
 def test_the_note_of_a_replaced_detected_watering_is_kept_with_its_photos() -> None:
     detected = _noted(_detected(1, 0, (_photo(1),)), "Leaves drooping")
-    plant = _plant_of(detected, _detected(2, 10))
+    plant = _plant_of(detected)
 
     updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00", note=None)
 
@@ -899,29 +901,20 @@ def test_the_note_of_a_replaced_detected_watering_is_kept_with_its_photos() -> N
     assert CareEvent.from_storage(event.as_storage()) == event
 
 
-def test_a_new_note_wins_over_the_notes_of_replaced_detected_waterings() -> None:
-    plant = _plant_of(
-        _noted(_detected(1, 0), "First"), _noted(_detected(2, 10), "Second")
-    )
+def test_only_the_note_of_the_closest_detected_watering_moves() -> None:
+    first = _noted(_detected(1, 0, (_photo(1),)), "First")
+    second = _noted(_detected(2, 10), "Second")
+    plant = _plant_of(first, second)
 
-    updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00")
-
-    assert updated.care_events == (event,)
-    assert event.payload["note"] == "Rain water"
-
-
-def test_a_second_detected_note_is_not_dropped() -> None:
-    first = _noted(_detected(1, 0), "First")
-    second = _noted(_detected(2, 10, (_photo(1),)), "Second")
-
-    updated, event = _log_watering(
-        _plant_of(first, second), "2025-01-02T10:30:00+00:00", note=None
-    )
-
-    # An entry holds one note, so the second detected watering stays whole.
-    assert updated.care_events == (second, event)
-    assert event.payload["note"] == "First"
+    updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00", note=None)
+    assert updated.care_events == (first, event)
+    assert event.payload["note"] == "Second"
     assert event.photos == ()
+
+    # A note of the new entry wins.
+    updated, event = _log_watering(plant, "2025-01-02T10:30:00+00:00")
+    assert updated.care_events == (first, event)
+    assert event.payload["note"] == "Rain water"
 
 
 def test_a_detected_watering_outside_the_quiet_time_keeps_its_photos() -> None:
@@ -1041,7 +1034,7 @@ async def test_minor_22_migrates_and_refuses_photos(
     )
     snapshot = await SmartPlantsStore(hass).async_load()
     assert snapshot.plants["p"].care_events[0].photos == ()
-    assert hass_storage[STORAGE_KEY]["minor_version"] == 23
+    assert hass_storage[STORAGE_KEY]["minor_version"] == 25
 
     hass_storage[STORAGE_KEY] = _stored_inventory(
         [_plant_storage("p", [_event(1, photos=("a" * 32,))])], minor=22

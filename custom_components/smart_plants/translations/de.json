@@ -725,6 +725,14 @@
           "issue_resolved": "Die Quellenzuweisung wurde bereits repariert oder entfernt."
         }
       }
+    },
+    "rain_sensor_missing": {
+      "title": "Smart Plants: Regensensor fehlt",
+      "description": "Den Regensensor {entity_id} gibt es in Home Assistant nicht mehr. Der bisherige Regen bleibt erhalten. Neuer kommt erst dazu, wenn du einen anderen Sensor wählst. Du kannst den Sensor auch entfernen."
+    },
+    "irrigation_missing": {
+      "title": "Smart Plants: Bewässerung fehlt",
+      "description": "{entity_id} von der Bewässerung {name} gibt es in Home Assistant nicht mehr. Die bisherigen Läufe bleiben erhalten. Neue kommen erst dazu, wenn du ein anderes Ventil wählst. Du kannst die Bewässerung auch entfernen."
     }
   },
   "selector": {
@@ -811,6 +819,15 @@
     "unsnooze": {
       "name": "Hinweise fortsetzen",
       "description": "Beendet die Stummschaltung der Hinweise von Smart-Plants-Pflanzen sofort. Mit der Entität Alle Pflanzen als Ziel endet die Stummschaltung aller Pflanzen."
+    },
+    "get_care_history": {
+      "name": "Pflegeverlauf abrufen",
+      "description": "Gibt die gespeicherten Pflegeeinträge einer Pflanze zurück, neueste zuerst. Erfordert Administratorrechte.",
+      "fields": {
+        "device_id": {
+          "name": "Pflanze"
+        }
+      }
     },
     "get_report": {
       "name": "Pflanzenbericht abrufen",

@@ -22,7 +22,7 @@ const moisture = () => ({ sources: [], primary_entity_id: null, aggregation: "pr
 // which fills each unconfigured source role with its registered default. These
 // defaults are a copy of tests/fixtures/plant_view_role_defaults.json (asserted
 // against the backend in pytest and against this copy in panel.spec.ts).
-const roleDefaults = {"temperature":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null},"species_defaults":{}},"humidity":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"dry_threshold_percent":null,"dry_clear_percent":null,"damp_threshold_percent":null,"damp_clear_percent":null},"species_defaults":{}},"illuminance":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"target_lux":null,"clear_lux":null}},"battery":{"sources":[],"primary_entity_id":null,"aggregation":"min","stale_after_seconds":604800,"stress_threshold_overrides":{"threshold_percent":null,"clear_percent":null}},"conductivity":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"low_threshold_micro_siemens_per_cm":null,"low_clear_micro_siemens_per_cm":null,"high_threshold_micro_siemens_per_cm":null,"high_clear_micro_siemens_per_cm":null}},"soil_temperature":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null}},"co2":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"threshold_ppm":null,"clear_ppm":null}}};
+const roleDefaults = {"water_presence":{"sources":[],"expected_state":null},"temperature":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null},"species_defaults":{}},"humidity":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"dry_threshold_percent":null,"dry_clear_percent":null,"damp_threshold_percent":null,"damp_clear_percent":null},"species_defaults":{}},"illuminance":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"target_lux":null,"clear_lux":null}},"battery":{"sources":[],"primary_entity_id":null,"aggregation":"min","stale_after_seconds":604800,"stress_threshold_overrides":{"threshold_percent":null,"clear_percent":null}},"conductivity":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"low_threshold_micro_siemens_per_cm":null,"low_clear_micro_siemens_per_cm":null,"high_threshold_micro_siemens_per_cm":null,"high_clear_micro_siemens_per_cm":null}},"soil_temperature":{"sources":[],"primary_entity_id":null,"aggregation":"primary","stale_after_seconds":86400,"stress_threshold_overrides":{"cold_threshold_celsius":null,"cold_clear_celsius":null,"hot_threshold_celsius":null,"hot_clear_celsius":null}},"co2":{"sources":[],"primary_entity_id":null,"aggregation":"average","stale_after_seconds":86400,"stress_threshold_overrides":{"threshold_ppm":null,"clear_ppm":null}}};
 const roleConfig = (p, role) => copy(p.roles[role] ?? roleDefaults[role]);
 const view = p => ({ ...copy(p), roles: { ...copy(roleDefaults), ...copy(p.roles) } });
 const viewResult = result => {
@@ -55,6 +55,8 @@ const state = {
   // Care photos: limits as panel/info reports them (null: an older backend
   // without photos) and what is known about each photo, by photo id.
   carePhotoLimits: null, carePhotos: {}, carePhotoSerial: 0,
+  // The rain sensor and what rain did, by plant id.
+  waterSources: [], waterHistory: {},
 };
 const archivedSummary = r => ({ id: r.id, revision: r.revision, name: r.name, created_at: r.created_at, acquired_at: r.acquired_at, archived_at: r.archived_at, species: r.species, category: r.category, image: r.image, area_name: r.area_name, event_count: r.events.length });
 const lifecycleNote = (id, text, at) => ({ schema_version: 2, id, kind: "note", provenance: "manual", task_id: null, occurred_at: at, local_date: at.slice(0, 10), created_at: at, updated_at: at, payload: { text } });
@@ -194,6 +196,7 @@ function sourceValue(p, source) {
   if (source.forecast) return state.forecast && state.states.some(s => s.entity_id === source.forecast.entity_id) ? state.forecast[source.forecast.reading] : null;
   const entityId = source.role ? p.roles[source.role]?.sources?.[0]?.entity_id : source.entity_id;
   const raw = state.states.find(s => s.entity_id === entityId)?.state;
+  if (source.role === "water_presence") return raw === "on" ? "wet" : raw === "off" ? "dry" : null;
   const value = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
   return Number.isFinite(value) ? value : null;
 }
@@ -206,8 +209,8 @@ function readingStateOf(p, task, base) {
   const until = forecast && reading !== null ? new Date(Date.now() + (state.forecast.hours ?? forecast.hours) * 3600000).toISOString() : null;
   const extra = { next_due: null, days: null, reading, unit, due_since: null, due_at: null, forecast: forecast?.reading ?? null, forecast_until: until };
   if (reading === null) return { ...base, ...extra, status: "no_reading", is_due: false };
-  const dueSide = condition === "below" ? reading < value : reading > value;
-  const safe = condition === "below" ? reading > (reset ?? value) : reading < (reset ?? value);
+  const dueSide = typeof reading === "string" ? condition === `is_${reading}` : condition === "below" ? reading < value : reading > value;
+  const safe = typeof reading === "string" ? !dueSide : condition === "below" ? reading > (reset ?? value) : reading < (reset ?? value);
   if (task.last_done_at && !safe) return { ...base, ...extra, status: "waiting", is_due: false };
   if (dueSide) return { ...base, ...extra, status: "due", is_due: true, due_since: now };
   return { ...base, ...extra, status: "watching", is_due: false };
@@ -250,6 +253,8 @@ function winterOf(p) {
   return { active: reason !== null, reason, until: null, roles: Object.keys(p.winter_thresholds).sort() };
 }
 function overviewOf(p) {
+  const tray = p.roles.water_presence?.sources[0]?.entity_id;
+  const wet = state.states.find(s => s.entity_id === tray)?.state === "on";
   const winter = winterOf(p); const winterTemperature = winter?.active ? p.winter_thresholds.temperature : undefined;
   const e = p.lifecycle_state === "disabled" ? unavailable : state.evaluations[p.id] ?? unavailable;
   const sources = p.roles.moisture?.sources ?? [];
@@ -265,6 +270,8 @@ function overviewOf(p) {
     plant_id: p.id, revision: p.revision, lifecycle_state: p.lifecycle_state, status,
     problems: kind ? [{ role: "moisture", kind }] : [],
     roles: {
+      ...tray ? { water_presence: { value: null, water_state: wet ? "wet" : "dry", unit: null, state: "ok",
+        range: { min: null, target: null, max: null }, last_reported: now, sources: [tray] } } : {},
       ...sources.length ? { moisture: { value: e.computed_available ? e.computed_percent : null, unit: "%", state: e.needs_water ? "low" : e.too_wet ? "high" : e.sensor_stale ? "stale" : e.computed_available ? "ok" : "unavailable", range: { min: bound("min"), target: bound("target"), max: bound("max") }, clear: { min: bound("min") + 2, max: bound("max") - 2 }, last_reported: e.computed_available ? now : null, sources: sources.map(s => s.entity_id) } } : {},
       ...p.roles.temperature?.sources?.length ? { temperature: { value: sourceValue(p, { role: "temperature" }), unit: "°C", state: "ok",
         ...winterTemperature ? { range: { min: winterTemperature.cold_threshold_celsius, target: null, max: winterTemperature.hot_threshold_celsius }, clear: { min: winterTemperature.cold_clear_celsius, max: winterTemperature.hot_clear_celsius }, normal_range: { min: 10, target: null, max: 30 } }
@@ -283,6 +290,11 @@ const params = new URLSearchParams(location.search);
 // `?hold=type,type` holds the first reply of these message types until state.release(type).
 for (const key of params.get("hold")?.split(",").filter(Boolean) ?? []) state.holdNext[key] = true;
 if (params.has("seed") || params.has("diagnostics")) state.seed();
+if (params.has("tray")) {
+  const id = "binary_sensor.mock_tray";
+  state.plants[0].roles.water_presence = { sources: [{ entity_id: id, registry_id: null }], expected_state: null };
+  state.states.push(sensor(id, params.get("tray"), { friendly_name: "Bog tray", device_class: "moisture" }));
+}
 if (params.has("diagnostics")) state.seedDiagnostics();
 if (params.has("history")) state.seedHistory();
 // Opt-in OpenPlantBook care texts for the first plant, shown as suggestions
@@ -345,6 +357,41 @@ if (params.has("timeline")) state.seedTimeline();
 // and a retired plant whose repotting has a photo.
 const careEvent = (id, kind, at, payload, photos) => ({ schema_version: 2, id, kind, provenance: "manual", task_id: null, occurred_at: at, local_date: at.slice(0, 10), created_at: at, updated_at: at, payload, ...photos ? { photos } : {} });
 const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
+// Opt-in rain: a rain gauge to choose, the first plant in the open, and rain on
+// it with one question about wet soil.
+state.seedRain = () => {
+  const p = state.plants[0];
+  p.placement = { mode: "outdoor", exposure: null, rain_exposure: null, container: true };
+  state.states.push(sensor("sensor.mock_rain", "2.3", { friendly_name: "Rain gauge", unit_of_measurement: "mm", device_class: "precipitation" }));
+  p.care_events.push(careEvent(uuid(970), "watering", daysAgo(9), { note: null }));
+  const rain = (n, amount, before, after) => ({ date: daysAgo(n).slice(0, 10), amount_mm: amount, estimated: false, late: n === 2, running: false, moisture_before: before, moisture_after: after, rise_id: after ? `rise-${n}` : null, record_ids: [`rain-${n}`] });
+  state.waterHistory[p.id] = { rain: [rain(1, 2.3, 41, 44), rain(2, 12.4, 22, null), rain(3, 4.8, 24, 38)],
+    unclear: [{ id: "rise-u", at: daysAgo(5), date: daysAgo(5).slice(0, 10), reason: "after_rain", moisture_before: 30, moisture_after: 52 }] };
+};
+if (params.has("rain")) state.seedRain();
+// Opt-in irrigation: a drip line on the first plant and a pump that never
+// stops, two free switches, and a question about wet soil.
+state.seedIrrigation = () => {
+  const p = state.plants[0]; const stamp = (n, hour) => `${daysAgo(n).slice(0, 10)}T${hour}:00:00Z`;
+  const free = (id, name) => state.states.push(sensor(id, "off", { friendly_name: name }));
+  free("switch.mock_herbs", "Herb bed valve"); free("switch.mock_auto", "Irrigation automation"); free("switch.mock_drip", "Balcony drip"); free("switch.mock_pump", "Kitchen pump");
+  const line = (id, name, entity_id, irrigation, plant_ids) => ({ id: id.repeat(32), kind: "irrigation", name, reading: "running", entity_id, plant_mode: "only", plant_ids, has_data: true, no_data_since: null, missing: false, last_rain: null, irrigation });
+  state.waterSources.push(line("b", "Drip line", "switch.mock_drip", { on_since: null, long_run: false, last_run: { start: stamp(1, "06"), minutes: 20 } }, [p.id]),
+    line("c", "Kitchen pump", "switch.mock_pump", { on_since: daysAgo(3), long_run: true, last_run: null }, []));
+  const run = (n, hour, part) => ({ id: `run-${n}-${hour}`, start: stamp(n, hour), end: `${daysAgo(n).slice(0, 10)}T${hour}:20:00Z`, minutes: 20, running: false, open_end: false, long_run: false, moisture_before: null, moisture_after: null, raised: false, still_dry: false, logged: false, notes: [], ...part });
+  const day = (n, ...runs) => ({ date: daysAgo(n).slice(0, 10), source_id: "b".repeat(32), name: "Drip line", runs });
+  const old = state.waterHistory[p.id] ?? { rain: [], unclear: [] };
+  p.care_events.push(careEvent(uuid(971), "watering", daysAgo(12), { note: null }));
+  state.waterHistory[p.id] = { ...old, causes: [...old.rain.length ? ["rain"] : [], "irrigation"], logged_event_ids: [],
+    irrigation: [day(1, run(1, "18", { moisture_before: 20, moisture_after: 19, still_dry: true }), run(1, "06", {})), day(2, run(2, "06", { moisture_before: 22, moisture_after: 48, raised: true, logged: true, notes: ["With fertilizer"] })), day(3, run(3, "06", {}))],
+    unclear: [{ id: "rise-i", at: daysAgo(6), date: daysAgo(6).slice(0, 10), reason: "after_irrigation", moisture_before: 28, moisture_after: 47 }] };
+};
+if (params.has("irrigation")) state.seedIrrigation();
+const waterHistory = id => ({ rain: [], irrigation: [], unclear: [], logged_event_ids: [], causes: ["rain"], ...state.waterHistory[id] });
+// The days with water of all plants, as the timeline shows them.
+const waterDays = () => state.plants.flatMap(p => { const h = waterHistory(p.id); return [
+  ...h.rain.map(d => ({ id: `rain-${d.date}`, kind: "rain", date: d.date, at: `${d.date}T00:00:00Z`, amount_mm: d.amount_mm, estimated: d.estimated, name: null, runs: 0, long_run: false, minutes: null, plant_ids: [p.id] })),
+  ...h.irrigation.map(d => ({ id: `irrigation-${d.source_id}-${d.date}`, kind: "irrigation", date: d.date, at: d.runs.at(-1).start, amount_mm: null, estimated: false, name: d.name, runs: d.runs.length, long_run: d.runs.some(r => r.long_run), minutes: d.runs.reduce((sum, r) => sum + r.minutes, 0), plant_ids: [p.id] }))]; });
 state.seedGlobalTimeline = () => {
   state.carePhotos[carePhotoId(4)] = careMeta(4); state.carePhotos[carePhotoId(5)] = careMeta(5);
   state.plants[1].care_events.push(careEvent(uuid(960), "pruning", daysAgo(5), { part: null, note: "Cut back the brown fronds" }, [carePhotoId(4)]));
@@ -495,6 +542,16 @@ async function respond(message) {
       if (message.expected_revision !== r.revision) reject("revision_conflict");
       state.archived = state.archived.filter(v => v.id !== r.id); return {};
     }
+    case "smart_plants/water/sources": return { sources: copy(state.waterSources) };
+    case "smart_plants/water/history": return copy(waterHistory(message.plant_id));
+    case "smart_plants/water/unclear": return { rises: state.plants.flatMap(v => { const h = waterHistory(v.id); return h.unclear.map(rise => ({ ...copy(rise), plant_id: v.id, causes: h.causes })); }) };
+    case "smart_plants/water/check_irrigation": return { error: null, on_since: message.entity_id === "switch.mock_auto" ? daysAgo(3) : null, long_run: message.entity_id === "switch.mock_auto", runs: 7, last_run: { start: daysAgo(1), minutes: 15 }, logged_plant_ids: message.entity_id === "switch.mock_herbs" ? [state.plants[0].id] : [] };
+    case "smart_plants/water/set_irrigation": { const source = { id: message.source_id ?? "d".repeat(32), kind: "irrigation", name: message.name, reading: "running", entity_id: message.entity_id, plant_mode: "only", plant_ids: message.plant_ids, has_data: true, no_data_since: null, missing: false, last_rain: null, irrigation: { on_since: null, long_run: false, last_run: null } }; state.waterSources = [...state.waterSources.filter(v => v.id !== source.id), source]; return { source: copy(source) }; }
+    case "smart_plants/water/check_rain_sensor": return { error: null, reading: "counter", question: null, days: [6, 3, 2, 1].map((n, i) => ({ date: daysAgo(n).slice(0, 10), amount_mm: [0.6, 4.8, 12.4, 2.3][i], estimated: false })) };
+    case "smart_plants/water/set_rain_sensor": state.waterSources = [...state.waterSources.filter(v => v.kind !== "rain"), { id: "a".repeat(32), kind: "rain", name: null, reading: "counter", entity_id: message.entity_id, plant_mode: "except", plant_ids: message.excluded_plant_ids, has_data: true, no_data_since: null, missing: false, last_rain: { date: daysAgo(1).slice(0, 10), amount_mm: 2.3 }, irrigation: null }]; return { source: copy(state.waterSources.at(-1)) };
+    case "smart_plants/water/remove_source": state.waterSources = state.waterSources.filter(v => v.id !== message.source_id); return {};
+    case "smart_plants/water/answer": { const h = state.waterHistory[message.plant_id]; h.unclear = h.unclear.filter(rise => rise.id !== message.record_id); return {}; }
+    case "smart_plants/water/hide": return {};
     case "smart_plants/plants/overview": return { plants: state.plants.map(overviewOf) };
     case "config/area_registry/list": return copy(state.areas);
     case "config/entity_registry/list": return copy(state.entities);
@@ -532,15 +589,15 @@ async function respond(message) {
       if (message.plant_id) { scope = scope.filter(v => v.id === message.plant_id); if (!scope.length) reject("not_found"); }
       const all = scope.flatMap(v => v.events.map(e => ({ ...copy(e), plant_id: v.id, retired: v.retired })))
         .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || a.id.localeCompare(b.id));
-      const facets = message.cursor ? null : { kinds: [...new Set(all.map(e => e.kind))], has_photos: all.some(e => e.photos?.length) };
-      let list = all.filter(e => (!message.kinds || message.kinds.includes(e.kind)) && (e.photos?.length || !(message.with_photos || message.photo_kinds?.includes(e.kind))));
+      const facets = message.cursor ? null : { kinds: [...new Set(all.map(e => e.kind))], has_photos: all.some(e => e.photos?.length), water: [...new Set(waterDays().map(d => d.kind))] };
+      let list = message.care === false ? [] : all.filter(e => (!message.kinds || message.kinds.includes(e.kind)) && (e.photos?.length || !(message.with_photos || message.photo_kinds?.includes(e.kind))));
       if (message.cursor) {
         const [at, id] = message.cursor.split("|"); const t = Date.parse(at);
         list = list.filter(e => Date.parse(e.occurred_at) < t || (Date.parse(e.occurred_at) === t && e.id > id));
       }
       const limit = message.limit ?? 50; const page = list.slice(0, limit); const last = page.at(-1);
       const care_photos = Object.fromEntries(page.flatMap(e => e.photos ?? []).filter(id => state.carePhotos[id]).map(id => [id, copy(state.carePhotos[id])]));
-      return { events: page, care_photos, next_cursor: list.length > limit && last ? `${new Date(Date.parse(last.occurred_at)).toISOString()}|${last.id}` : null, facets };
+      return { events: page, care_photos, next_cursor: list.length > limit && last ? `${new Date(Date.parse(last.occurred_at)).toISOString()}|${last.id}` : null, facets, ...message.water ? { water: message.cursor ? [] : waterDays().filter(d => message.water.includes(d.kind)) } : {} };
     }
     case "smart_plants/care/add_watering":
     case "smart_plants/care/add": {
@@ -633,7 +690,7 @@ async function respond(message) {
       if (state.loseCreateResponse) { state.loseCreateResponse = false; reject("unknown_error"); }
       return hold(message.type, { plant: copy(created) });
     }
-    case "smart_plants/plants/update": return { plant: revise(p, Object.fromEntries(["name", "acquired_at", "placement", "category", "tags", "species"].filter(k => Object.hasOwn(message, k)).map(k => [k, message[k]]))) };
+    case "smart_plants/plants/update": return { plant: revise(p, Object.fromEntries(["name", "acquired_at", "placement", "watering_detection", "category", "tags", "species"].filter(k => Object.hasOwn(message, k)).map(k => [k, message[k]]))) };
     case "smart_plants/plants/set_area": state.devices.find(d => d.identifiers[0][1] === p.id).area_id = message.area_id; return { plant: revise(p, {}) };
     case "smart_plants/moisture/configure": {
       if (message.moisture.sources.some(s => {
@@ -652,6 +709,7 @@ async function respond(message) {
       return { plant: revise(p, { species: { provider: accepted.provider, snapshot: accepted.snapshot }, roles: { ...p.roles, moisture: { ...p.roles.moisture, threshold_defaults: defaults(true) } } }) };
     }
     case "smart_plants/roles/set_threshold_overrides":
+      if (message.role === "water_presence") return { plant: revise(p, { roles: { ...p.roles, water_presence: { ...p.roles.water_presence, ...message.values } } }) };
       return { plant: revise(p, { roles: { ...p.roles, [message.role]: { ...p.roles[message.role], stress_threshold_overrides: message.values } } }) };
     case "smart_plants/roles/set_sources": {
       const role = roleConfig(p, message.role);

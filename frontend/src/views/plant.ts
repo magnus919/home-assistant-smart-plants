@@ -9,6 +9,7 @@ import { ROLE_META, formatRange, formatValue, readingLabel, relativeTime } from 
 import type { ReadingRole } from "../status.js";
 import type { CareEvent, HAState } from "../types.js";
 import { chartRowStyles, shownGroups } from "../components/sp-history-chart.js";
+import { restsAfterRain } from "../watering-rest.js";
 import { winterRangeText } from "../winter.js";
 import { SHEET_MEDIA } from "../components/sp-care-sheet.js";
 import { HISTORY_RANGES, RANGE_SPECS, chartBand, dryingEstimate, dryingText, historySummary, withLiveValue } from "../history-model.js";
@@ -87,10 +88,12 @@ export function readingTone(role: ReadingRole, reading: RoleReading, rest: strin
   if ((rest && role === "moisture") || reading.state === "stale" || reading.state === "unavailable") return "off";
   if (reading.state === "low") return role === "moisture" ? "water" : "bad";
   if (reading.state === "high") return role === "moisture" ? "wet" : "bad";
+  if (role === "water_presence") return reading.water_state === "wet" ? "wet" : "off";
   return "ok";
 }
 
 export function readingStateText(l: Localizer, reading: RoleReading, now?: number): string {
+  if (reading.water_state) return reading.state === "high" ? l.t(`problem_kind.unexpected_${reading.water_state}`) : "";
   switch (reading.state) {
     case "ok": return l.t("reading_state.ok");
     case "low": return l.t("reading_state.low");
@@ -101,6 +104,7 @@ export function readingStateText(l: Localizer, reading: RoleReading, now?: numbe
 }
 
 function readingValue(l: Localizer, reading: RoleReading): string {
+  if (reading.water_state) return l.t(`water.${reading.water_state}`);
   return reading.value === null ? "—" : formatValue(l, reading.value, reading.unit);
 }
 
@@ -108,7 +112,7 @@ function readingValue(l: Localizer, reading: RoleReading): string {
 // statement when there is nothing to report.
 export function headerReason(l: Localizer, overview: PlantOverview, now?: number, rest: string | null = null): string {
   if (overview.status === "paused") return l.t("detail.reason_paused");
-  if (overview.status === "healthy" || !overview.problems.length) return rest ? l.t("watering_rest.reason", { when: rest }) : l.t("detail.reason_healthy");
+  if (overview.status === "healthy" || !overview.problems.length) return rest ? l.t(restsAfterRain(overview) ? "watering_rest.reason_rain" : "watering_rest.reason", { when: rest }) : l.t("detail.reason_healthy");
   return overview.problems.map(problem => problemReason(l, overview, problem, now)).join(" · ");
 }
 
@@ -121,7 +125,7 @@ export function renderKeyReadings(l: Localizer, overview: PlantOverview | undefi
     const range = formatRange(l, role, reading.range, reading.unit);
     const stale = reading.state === "stale" && reading.last_reported;
     const detail = stale ? l.t("moisture_bar.last_update", { age: relativeTime(l, reading.last_reported!, now) }) : range;
-    const outside = tone === "water" || tone === "wet" || tone === "bad";
+    const outside = tone === "water" || (tone === "wet" && role !== "water_presence") || tone === "bad";
     const winter = stale ? null : winterRangeText(l, role, reading);
     return html`<li class="kr"><span class="kr-label"><ha-icon aria-hidden="true" .icon=${ROLE_META[role].icon}></ha-icon>${readingLabel(l, role)}</span>
       <span class="kr-value tone-${tone}">${readingValue(l, reading)}${outside ? html`<span class="sr-only">, ${readingStateText(l, reading, now)}</span>` : nothing}</span>
@@ -133,12 +137,13 @@ export function renderKeyReadings(l: Localizer, overview: PlantOverview | undefi
 export function renderReadingRow(l: Localizer, role: ReadingRole, reading: RoleReading, states: Record<string, HAState>, now?: number, rest: string | null = null) {
   const tone = readingTone(role, reading, rest);
   const names = reading.sources.map(id => friendlyName(l, states, id)).join(", ");
+  const status = rest && role === "moisture" ? l.t("watering_rest.checked_from", { when: rest }) : readingStateText(l, reading, now);
   const range = formatRange(l, role, reading.range, reading.unit);
   const winter = winterRangeText(l, role, reading);
   return html`<li class="li"><span class="ic tone-${tone}" aria-hidden="true"><ha-icon .icon=${ROLE_META[role].icon}></ha-icon></span>
     <span class="li-main"><span class="li-title">${readingLabel(l, role)}</span>
-      <span class="li-sub">${names ? html`${names} · ` : nothing}<span class="state tone-${tone}">${rest && role === "moisture" ? l.t("watering_rest.checked_from", { when: rest }) : readingStateText(l, reading, now)}</span></span></span>
-    <span class="li-end"><span class="li-value">${readingValue(l, reading)}</span>${winter ? html`<span class="li-sub">${renderWinterRange(winter)}</span>` : range ? html`<span class="li-sub">${range}</span>` : nothing}</span></li>`;
+      <span class="li-sub">${names}${names && status ? " · " : ""}<span class="state tone-${tone}">${status}</span></span></span>
+    <span class="li-end"><span class="li-value ${reading.water_state ? `tone-${tone}` : ""}">${readingValue(l, reading)}</span>${winter ? html`<span class="li-sub">${renderWinterRange(winter)}</span>` : range ? html`<span class="li-sub">${range}</span>` : nothing}</span></li>`;
 }
 
 // A winter range in blue with a snowflake; the tooltip and the screen reader
@@ -148,7 +153,7 @@ export function renderWinterRange(winter: { text: string; tooltip: string }) {
 }
 
 // Units of the plant's own sensors, for a plant that has no current reading.
-const ROLE_UNITS: Record<ReadingRole, string> = { moisture: "%", temperature: "°C", humidity: "%", illuminance: "lx", conductivity: "µS/cm", soil_temperature: "°C", co2: "ppm", battery: "%" };
+const ROLE_UNITS: Record<ReadingRole, string> = { moisture: "%", temperature: "°C", humidity: "%", illuminance: "lx", conductivity: "µS/cm", soil_temperature: "°C", co2: "ppm", battery: "%", water_presence: "" };
 const RANGE_LABELS: Record<HistoryRange, MessageKey> = { "24h": "history.range_24h", "7d": "history.range_7d", "30d": "history.range_30d", "1y": "history.range_1y" };
 
 export type HistoryStatus = "loading" | "ready" | "unavailable" | "error";
@@ -467,10 +472,16 @@ export const plantStyles = css`
   .setrow + .setrow { border-top: 1px solid var(--divider-color, #e0e0e0); }
   .setrow-h { font-size: 15px; }
   .setrow-d { font-size: 13px; color: var(--sp-text-secondary); overflow-wrap: anywhere; hyphens: auto; }
+  /* A text button's label ends where a select or switch does; its padding hangs out. */
+  .pd .setrow > .btn.text, .setrow > .row { margin-inline-end: -14px; max-width: calc(100% + 14px); }
+  .setrow > select { width: auto; max-width: 210px; }
+  .setrow > label.setrow-h, .setrow label.setrow-h { display: block; margin: 0; }
+  .pd .setrow .linkbtn { display: block; margin: 0; padding: 4px 0; min-height: 24px; border: 0; background: none; color: color-mix(in srgb, var(--sp-primary) 60%, var(--sp-text)); font: inherit; font-size: 13px; font-weight: 500; text-align: start; cursor: pointer; }
   .setrow-editor { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .setrow-editor label { margin: 4px 0; }
   /* After the button rules, which reset margins: header actions stay at the end when they wrap. */
   .pd .card-h > :not(h2, h3) { margin-inline-start: auto; }
+  .pd .targets-actions > .btn.text { margin-inline-start: -14px; }
   .setrow-editor .actions, .card-b .actions { margin-top: 4px; }
   .thr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .thr label { margin: 0; }
@@ -555,6 +566,7 @@ export const plantStyles = css`
   .pd .seg button { min-height: 32px; height: auto; margin: 0; padding: 4px 12px; border: 0; border-radius: 0; background: transparent; font: inherit; font-size: 13px; color: var(--sp-text-secondary); cursor: pointer; white-space: nowrap; }
   .pd .seg button + button { border-inline-start: 1px solid var(--divider-color, #bdbdbd); }
   .pd .seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--sp-primary) 14%, transparent); color: color-mix(in srgb, var(--sp-primary) 60%, var(--sp-text)); font-weight: 500; }
+  .pd .placement-card .seg button { min-height: 40px; }
   .pd .seg button:focus-visible { outline: 2px solid var(--sp-primary); outline-offset: -2px; }
   .history-message { min-height: 120px; display: grid; place-items: center; text-align: center; }
   /* The placeholder takes the chart's height: the plot, its readout row and the legend. */
@@ -593,7 +605,12 @@ export const plantStyles = css`
     .kr:nth-child(n+3) { border-top: 1px solid var(--divider-color, #e0e0e0); }
     .cols { grid-template-columns: minmax(0, 1fr); }
     .setrow { grid-template-columns: minmax(0, 1fr); }
-    .setrow > .btn, .setrow > .row { justify-self: start; margin-inline-start: -12px; }
+    .setrow > .btn, .setrow > .row { justify-self: start; }
+    /* Below its text, a text button's label lines up with it; the padding hangs out. */
+    .pd .setrow > .btn.text, .setrow > .row { margin-inline: -14px 0; }
+    .setrow:has(> .switch) { grid-template-columns: minmax(0, 1fr) auto; }
+    .setrow > select { width: 100%; max-width: none; }
+    .pd .placement-card .seg button { flex: 1; }
     .thr { grid-template-columns: minmax(0, 1fr); }
     .li { padding: 10px 12px; gap: 10px; }
     .pd .rel-group { padding-inline: 12px; }

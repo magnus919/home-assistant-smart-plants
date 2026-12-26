@@ -280,48 +280,23 @@ describe("detail saves and conflict review", () => {
   });
   it("saves identity, taxonomy and native area independently with revisions", async () => {
     const h = harness(); const el = await detail(h.hass);
-    await fill(el, "Name", "Renamed"); await fill(el, "Placement", "balcony"); await click(el, "Save");
-    expect(h.calls.find(c => c.type === "smart_plants/plants/update")).toEqual({ type: "smart_plants/plants/update", plant_id: sample.id, expected_revision: 1, name: "Renamed", acquired_at: null, placement: { mode: "balcony", exposure: null, rain_exposure: null, container: null }, watering_detection: null });
+    await fill(el, "Name", "Renamed"); await click(el, "Save");
+    expect(h.calls.find(c => c.type === "smart_plants/plants/update")).toEqual({ type: "smart_plants/plants/update", plant_id: sample.id, expected_revision: 1, name: "Renamed", acquired_at: null });
     await fill(el, "Category", "succulent"); await fill(el, "Tags (comma-separated)", "pot, pot, terrace"); await click(el, "Save category and tags");
     expect(h.calls.filter(c => c.type === "smart_plants/plants/update").at(-1)).toEqual({ type: "smart_plants/plants/update", plant_id: sample.id, expected_revision: 1, category: "succulent", tags: ["pot", "terrace"] });
     await fill(el, "Home Assistant area", "garden"); await click(el, "Save area");
     expect(h.calls.find(c => c.type === "smart_plants/plants/set_area")).toEqual({ type: "smart_plants/plants/set_area", plant_id: sample.id, expected_revision: 1, area_id: "garden" });
     expect(h.calls.filter(c => c.type === "smart_plants/plants/update").every(c => !("area_id" in c))).toBe(true);
   });
-  it("sets per plant whether waterings are logged from the soil sensor", async () => {
-    const h = harness(); const el = await detail(h.hass);
-    const detection = () => field(el.shadowRoot!, "Detect waterings") as HTMLSelectElement;
-    const follow = () => [...detection().options].find(o => o.value === "")!.textContent;
-    // Without a placement the plant follows it, which means off.
-    expect(detection().value).toBe(""); expect(follow()).toBe("Follow placement (off)");
-    await fill(el, "Placement", "indoor"); expect(follow()).toBe("Follow placement (on)");
-    await fill(el, "Placement", "outdoor"); await fill(el, "Detect waterings", "on");
-    await click(el, "Save");
-    expect(h.calls.find(c => c.type === "smart_plants/plants/update")).toMatchObject({ placement: { mode: "outdoor" }, watering_detection: true });
+  it("saves sun exposure and container with the stored placement", async () => {
+    const placement = { mode: "covered_outdoor", exposure: null, rain_exposure: "partial", container: null };
+    const h = harness([{ ...sample, placement }]); const el = await detail(h.hass);
+    await fill(el, "Sun exposure", "shade"); await click(el, "Save");
+    expect(h.calls.find(c => c.type === "smart_plants/plants/update")).toMatchObject({ placement: { ...placement, exposure: "shade" } });
     document.body.replaceChildren();
-    const off = await detail(harness([{ ...sample, watering_detection: false }]).hass);
-    // happy-dom doesn't apply a `selected` attribute set after the option is
-    // inserted, which browsers do, so check the attribute the panel renders.
-    expect(field(off.shadowRoot!, "Detect waterings").querySelector("option[selected]")?.getAttribute("value")).toBe("off");
-  });
-  it("keeps an unsaved watering detection choice when the plant changes elsewhere, and lists it in a conflict", async () => {
-    let current = structuredClone(sample);
-    const h = harness([sample], msg => msg.type === "smart_plants/plants/list" ? { plants: [current] } : undefined);
-    const el = await detail(h.hass);
-    await fill(el, "Detect waterings", "off");
-    // A watering logged elsewhere updates the record; the choice stays.
-    current = { ...current, revision: 2, watering_detection: null };
-    h.events.get("disconnected")!(); h.events.get("ready")!(); await settle(el);
-    expect(field(el.shadowRoot!, "Detect waterings").value).toBe("off");
-    document.body.replaceChildren();
-    let plant = { ...structuredClone(sample), watering_detection: null as boolean | null }; const writes: Record<string, unknown>[] = [];
-    const h2 = harness([plant], msg => {
-      if (msg.type === "smart_plants/plants/list") return { plants: [plant] };
-      if (msg.type === "smart_plants/plants/update") { writes.push(msg); plant = { ...plant, revision: 2, watering_detection: true }; throw { code: "revision_conflict", message: "stale" }; }
-      return undefined;
-    });
-    const el2 = await detail(h2.hass); await fill(el2, "Name", "Renamed"); await click(el2, "Save name");
-    expect(el2.shadowRoot?.textContent).toContain("Log waterings from the soil moisture sensor: null → true");
+    // Without a placement there is nothing to store them with.
+    const none = await detail(harness().hass);
+    expect([...none.shadowRoot!.querySelectorAll("label")].some(label => label.textContent?.includes("Sun exposure"))).toBe(false);
   });
   it("lists only the details that are set and offers to add the rest", async () => {
     const about = (el: SmartPlantsPanel) => el.shadowRoot!.querySelector<HTMLElement>("section[aria-labelledby=about-heading]")!;

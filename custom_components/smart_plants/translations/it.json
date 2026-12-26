@@ -722,6 +722,14 @@
           "issue_resolved": "L'assegnazione della sorgente è già stata riparata o rimossa."
         }
       }
+    },
+    "rain_sensor_missing": {
+      "title": "Smart Plants: sensore di pioggia mancante",
+      "description": "Il sensore di pioggia {entity_id} non esiste più in Home Assistant. La pioggia registrata finora resta. Per registrarne altra, scegli un altro sensore. Puoi anche rimuovere questo."
+    },
+    "irrigation_missing": {
+      "title": "Smart Plants: irrigazione mancante",
+      "description": "{entity_id} dell'irrigazione {name} non esiste più in Home Assistant. I cicli registrati finora restano. Per registrarne altri, scegli un'altra valvola. Puoi anche rimuovere l'irrigazione."
     }
   },
   "selector": {

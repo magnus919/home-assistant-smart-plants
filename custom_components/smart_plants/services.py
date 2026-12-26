@@ -7,7 +7,8 @@ manager, so a call while the integration is unloaded fails with a clear
 error instead of writing to a stale manager.
 
 Actions cannot know a plant's revision, so every write skips the revision
-check; care is stored with the ``action`` provenance.
+check; care is stored with the ``action`` provenance, or ``automation`` when no
+person started the call.
 
 Home Assistant doesn't check permissions for integration actions, so the
 actions that change plants require a caller who may control at least one
@@ -17,7 +18,8 @@ of its device; for ``log_care`` each entity of a care task stands for the task
 instead. ``snooze`` and ``unsnooze`` also accept the All plants entity as a
 target, meaning every active plant.
 ``get_report`` only returns what the plant entities already show and stays
-open to every user.
+open to every user. Private care reads use Home Assistant's admin service
+registration, which also permits trusted calls without a user.
 """
 
 from __future__ import annotations
@@ -50,7 +52,10 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.service import verify_domain_control
+from homeassistant.helpers.service import (
+    async_register_admin_service,
+    verify_domain_control,
+)
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
@@ -63,6 +68,7 @@ from .automation_targets import (
 from .care import (
     CARE_EVENT_KINDS,
     CareEvent,
+    call_provenance,
     kind_for_task_type,
     minimal_care_payload,
 )
@@ -109,6 +115,7 @@ SERVICE_LOG_CARE: Final = "log_care"
 SERVICE_SKIP_CARE_TASK: Final = "skip_care_task"
 SERVICE_SNOOZE: Final = "snooze"
 SERVICE_UNSNOOZE: Final = "unsnooze"
+SERVICE_GET_CARE_HISTORY: Final = "get_care_history"
 SERVICE_GET_REPORT: Final = "get_report"
 
 ATTR_KIND: Final = "kind"
@@ -120,7 +127,6 @@ ATTR_INCLUDE: Final = "include"
 ATTR_INCLUDE_SNOOZED: Final = "include_snoozed"
 ATTR_LANGUAGE: Final = "language"
 
-ACTION_PROVENANCE: Final = "action"
 NOTE_MAX_LENGTH: Final = 500
 
 _UNSUPPORTED_TARGET_KEYS = (ATTR_AREA_ID, ATTR_FLOOR_ID, ATTR_LABEL_ID)
@@ -144,6 +150,13 @@ SNOOZE_SCHEMA = vol.Schema(
     }
 )
 UNSNOOZE_SCHEMA = vol.Schema(cv.TARGET_SERVICE_FIELDS)
+CARE_READ_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): vol.All(
+            cv.ensure_list, [cv.string], vol.Length(min=1, max=1)
+        )
+    }
+)
 GET_REPORT_SCHEMA = vol.Schema(
     {
         **cv.TARGET_SERVICE_FIELDS,
@@ -469,6 +482,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
     kind: str | None = call.data.get(ATTR_KIND)
     note: str | None = call.data.get(ATTR_NOTE) or None
     occurred_at = _occurred_at(call)
+    provenance = call_provenance(call.context)
 
     # Validate every target before the first write so a bad target in a
     # multi-target call does not leave the other targets half updated.
@@ -484,7 +498,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
     for plant, plant_kind in plant_writes:
         if plant_kind == "watering":
             change = watering_change(
-                occurred_at=occurred_at, note=note, provenance=ACTION_PROVENANCE
+                occurred_at=occurred_at, note=note, provenance=provenance
             )
         else:
             change = care_event_change(
@@ -495,7 +509,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
                     if plant_kind == "note"
                     else minimal_care_payload(plant_kind, note)
                 ),
-                provenance=ACTION_PROVENANCE,
+                provenance=provenance,
             )
         changes.append((plant.id, plant.name, change))
     changes.extend(
@@ -506,7 +520,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
                 target.task.id,
                 occurred_at=occurred_at,
                 note=note,
-                provenance=ACTION_PROVENANCE,
+                provenance=provenance,
             ),
         )
         for target in tasks
@@ -740,6 +754,40 @@ def _report_target(call: ServiceCall) -> dict[str, Any] | None:
     return target
 
 
+def _care_target(call: ServiceCall) -> tuple[SmartPlantsManager, PlantRecord, str]:
+    """Resolve one plant, allowing paused plants to be inspected."""
+    entry, manager = _loaded_runtime(call.hass)
+    device_id = call.data[ATTR_DEVICE_ID][0]
+    plant = _resolve_plant_device(
+        call.hass, entry, manager, device_id, disabled_key=None
+    )
+    return manager, plant, device_id
+
+
+async def _async_get_care_history(call: ServiceCall) -> ServiceResponse:
+    manager, plant, device_id = _care_target(call)
+    history = manager.care_history(plant.id)
+    return {
+        "plant_id": plant.id,
+        "device_id": device_id,
+        "plant": plant.name,
+        "paused": plant.lifecycle_state == "disabled",
+        "events": [
+            {
+                "event_id": event["id"],
+                "kind": event["kind"],
+                "occurred_at": event["occurred_at"],
+                "local_date": event["local_date"],
+                "provenance": event["provenance"],
+                "task_id": event["task_id"],
+                "payload": event["payload"],
+            }
+            for event in history["events"]
+        ],
+        "summary": history["summary"],
+    }
+
+
 async def _async_get_report(call: ServiceCall) -> ServiceResponse:
     hass = call.hass
     _entry, manager = _loaded_runtime(hass)
@@ -825,6 +873,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_UNSNOOZE, _async_unsnooze, schema=UNSNOOZE_SCHEMA
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_GET_CARE_HISTORY,
+        _async_get_care_history,
+        schema=CARE_READ_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(
         DOMAIN,

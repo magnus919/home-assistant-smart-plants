@@ -90,7 +90,7 @@ _STRESS_SIGNALS: Final[dict[str, _StressSignal]] = {
     ),
 }
 
-STRESS_ROLE_ORDER: Final[tuple[str, ...]] = tuple(_STRESS_SIGNALS)
+STRESS_ROLE_ORDER: Final[tuple[str, ...]] = (*_STRESS_SIGNALS, "water_presence")
 
 # Roles whose assigned sensors must report for a plant to be healthy, after
 # moisture. The battery is left out: many battery sensors only report when the
@@ -144,9 +144,11 @@ def stress_kind(role: str, evaluation: Any) -> str | None:
     """
     Return the problem kind when ``role`` reports stress, otherwise ``None``.
 
-    Reads the same boolean the role's problem binary sensor reports, so a
-    kind is returned exactly when that entity is on.
+    Water presence has no entity. Other roles share the boolean exposed by
+    their problem binary sensor.
     """
+    if role == "water_presence" and getattr(evaluation, "mismatch", False):
+        return "unexpected_wet" if evaluation.value == "wet" else "unexpected_dry"
     signal = _STRESS_SIGNALS.get(role)
     if signal is None or evaluation is None:
         return None

@@ -12,6 +12,8 @@ import { entryText, thumbnailSize } from "../care-photos.js";
 import type { CareEvent, CarePhotos, CarePhotoSize, HomeAssistantLike } from "../types.js";
 import { detailsOf, ageLabel, ageText, dayLabel, groupTimeline, isPlainWatering, isRun, monthLabel, rangeLabel, timelineParts } from "../timeline-model.js";
 import type { TimelineDay, TimelineParts, TimelineRow, TimelineRun } from "../timeline-model.js";
+import { irrigationTitle, rainTitle } from "../water-model.js";
+import type { WaterDay } from "../water-model.js";
 import { photoTone } from "../photo-tone.js";
 import { CARE_COLORS, CARE_ICONS } from "./plant.js";
 import "../components/sp-care-photo.js";
@@ -159,6 +161,9 @@ export interface TimelineOptions {
   waterings?: ((events: CareEvent[]) => string) | undefined;
   // The entries to show, newest first.
   events: readonly CareEvent[];
+  // Days with rain or irrigation between them, and which plants they reached.
+  water?: readonly WaterDay[] | undefined;
+  waterPlants?: ((day: WaterDay) => string) | undefined;
   photos: CarePhotos;
   // The plant's acquisition date, for its age on each day.
   acquiredAt: string | null | undefined;
@@ -244,12 +249,22 @@ function entryRow(o: TimelineOptions, event: CareEvent, withTime: boolean, when?
     <div class="tl-card">${photoGrid(o, event, ids)}<div class="tl-body">${line}${text}</div></div></li>`;
 }
 
+// A run holds nothing but plain waterings.
+const runEvents = (item: TimelineRun): CareEvent[] => item.run.flatMap(d => d.rows.flatMap(r => r.type === "waterings" ? r.events : []));
 function wateringsRow(o: TimelineOptions, events: CareEvent[], when?: TemplateResult): TemplateResult {
   const text = o.waterings?.(events) ?? o.l.tn(events.length, "timeline.watered_one", "timeline.watered_other");
   return html`<li class="tl-slim tl-row" style=${kindStyle("watering")} data-kind="watering">${station("watering")}${when ?? nothing}<div class="tl-main"><div class="tl-line"><span class="tl-title">${text}</span>${o.waterings ? html`<p class="tl-sub">${o.l.t("care_kind.watering")}</p>` : nothing}</div></div></li>`;
 }
 
+function waterRow(o: TimelineOptions, day: WaterDay, when?: TemplateResult): TemplateResult {
+  const rain = day.kind === "rain";
+  const sub = [...day.name ? [day.name] : [], ...day.long_run ? [o.l.t("irrigation.long")] : [], ...o.waterPlants ? [o.waterPlants(day)] : []].filter(Boolean).join(" · ");
+  return html`<li class="tl-slim tl-row" style=${`--kc: ${rain ? "var(--sp-info)" : CARE_COLORS.watering}`} data-kind=${day.kind}><span class="tl-ic"><ha-icon aria-hidden="true" icon=${rain ? "mdi:weather-rainy" : "mdi:sprinkler-variant"}></ha-icon></span>${when ?? nothing}
+    <div class="tl-main"><div class="tl-line"><span class="tl-title">${rain ? rainTitle(o.l, day) : irrigationTitle(o.l, day.runs, day.minutes ?? 0)}</span>${sub ? html`<p class="tl-sub">${sub}</p>` : nothing}</div></div></li>`;
+}
+
 function row(o: TimelineOptions, item: TimelineRow, withTime: boolean): TemplateResult {
+  if (item.type === "water") return waterRow(o, item.day);
   return item.type === "waterings" ? wateringsRow(o, item.events) : entryRow(o, item.event, withTime);
 }
 
@@ -272,7 +287,7 @@ function dayHeading(o: TimelineOptions, item: TimelineDay | TimelineRun): Templa
 }
 
 function day(o: TimelineOptions, item: TimelineDay | TimelineRun): TemplateResult {
-  const rows = isRun(item) ? wateringsRow(o, item.run.flatMap(d => d.rows.flatMap(r => r.type === "waterings" ? r.events : [r.event])))
+  const rows = isRun(item) ? wateringsRow(o, runEvents(item))
     : item.rows.map(r => row(o, r, item.rows.length > 1));
   return html`<li class="tl-day">${dayHeading(o, item)}<ul class="tl-entries">${rows}</ul></li>`;
 }
@@ -299,8 +314,8 @@ function parts(o: TimelineOptions, month: TimelineParts, complete: boolean): Tem
   const small = complete ? month.small : [];
   return html`${month.photos.length ? html`<ol class="tl-grid" style=${`--cols: ${o.columns}`}>${repeat(month.photos, event => event.id, event => gridCard(o, event))}</ol>` : nothing}
     ${small.length ? html`<ol class="tl-lines">${small.map(item => isRun(item)
-      ? wateringsRow(o, item.run.flatMap(d => d.rows.flatMap(r => r.type === "waterings" ? r.events : [r.event])), dayHeading(o, item))
-      : item.rows.map(r => r.type === "waterings" ? wateringsRow(o, r.events, dayHeading(o, item)) : entryRow(o, r.event, false, dayHeading(o, item))))}</ol>` : nothing}`;
+      ? wateringsRow(o, runEvents(item), dayHeading(o, item))
+      : item.rows.map(r => r.type === "water" ? waterRow(o, r.day, dayHeading(o, item)) : r.type === "waterings" ? wateringsRow(o, r.events, dayHeading(o, item)) : entryRow(o, r.event, false, dayHeading(o, item))))}</ol>` : nothing}`;
 }
 
 // "December 2026" with the year apart, so it can stand back.
@@ -312,9 +327,9 @@ export function renderCareTimeline(o: TimelineOptions): TemplateResult {
   const section = (label: string, month: string, content: TemplateResult) => html`<section class="tl-month" aria-label=${label}>${heading(o.level, "tl-month-h", monthText(label, month.slice(0, 4)))}
       ${content}</section>`;
   if (o.columns) {
-    const months = timelineParts(o.events, o.years ? "year" : "month", o.fold); const complete = (index: number) => !o.more || index < months.length - 1;
+    const months = timelineParts(o.events, o.years ? "year" : "month", o.fold, o.water); const complete = (index: number) => !o.more || index < months.length - 1;
     return html`<div class="tl wide">${months.map((month, index) => section(o.years ? month.period : monthLabel(o.l, month.period), month.period, parts(o, month, complete(index))))}</div>`;
   }
-  const months = groupTimeline(o.events, o.fold);
+  const months = groupTimeline(o.events, o.fold, o.water);
   return html`<div class="tl">${months.map(month => section(monthLabel(o.l, month.month), month.month, html`<ol class="tl-days">${month.days.map(item => day(o, item))}</ol>`))}</div>`;
 }

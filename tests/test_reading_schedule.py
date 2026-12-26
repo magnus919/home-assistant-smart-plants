@@ -332,7 +332,7 @@ ABOVE = ReadingSchedule.from_storage(
 
 def _state(  # noqa: PLR0913
     schedule: ReadingSchedule,
-    reading: float | None,
+    reading: float | str | None,
     *,
     triggered_at: datetime | None = None,
     rearmed_at: datetime | None = None,
@@ -584,7 +584,7 @@ def _plant(tasks: list[dict[str, Any]]) -> dict[str, Any]:
 async def test_minor_thirteen_loads_unchanged_and_saves_as_current(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
-    assert STORAGE_MINOR_VERSION == 23
+    assert STORAGE_MINOR_VERSION == 25
     plant = _plant([_task_row()])
     _seed(hass_storage, minor=13, plants=[plant])
 
@@ -674,7 +674,7 @@ async def test_current_minor_keeps_reading_tasks(
 async def test_newer_minor_is_rejected(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
-    assert STORAGE_MINOR_VERSION + 1 == 24
+    assert STORAGE_MINOR_VERSION + 1 == 26
     _seed(hass_storage, minor=STORAGE_MINOR_VERSION + 1, plants=[])
     with pytest.raises(SmartPlantsUnsupportedStorageError):
         await SmartPlantsStore(hass).async_load()
@@ -765,3 +765,43 @@ def _write_text(path: str, text: str) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(("state", "opposite"), [("wet", "dry"), ("dry", "wet")])
+def test_water_task_duration_and_rearm(state: str, opposite: str) -> None:
+    data = _reading(
+        source={"role": "water_presence"},
+        value=None,
+        unit=None,
+        condition=f"is_{state}",
+        for_minutes=120,
+    )
+    rule = ReadingSchedule.from_storage(data)
+    assert rule.as_storage() == data
+    assert _state(rule, state).due_at == LATER
+    assert not _state(
+        rule, state, breach_since=NOW, now=LATER - timedelta(seconds=1)
+    ).is_due
+    assert _state(rule, state, breach_since=NOW, now=LATER).is_due
+    assert _state(rule, None, breach_since=NOW, now=LATER).breach_since is None
+    assert _state(rule, state, last_done_at=EARLIER).status == "waiting"
+    assert _state(rule, opposite, last_done_at=EARLIER).rearmed_at == NOW
+    for change in (
+        {"value": 1},
+        {"reset_value": 0},
+        {"condition": "above"},
+        {"source": {"role": "temperature"}},
+    ):
+        with pytest.raises(ValueError, match="condition"):
+            ReadingSchedule.from_storage({**data, **change})
+
+
+async def test_minor_23_keeps_water_monitoring_unconfigured(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    plant = _plant([_task_row()])
+    _seed(hass_storage, minor=23, plants=[plant])
+    loaded = await SmartPlantsStore(hass).async_load()
+    assert loaded.plants["plant-1"].role_config("water_presence") is None
+    assert loaded.plants["plant-1"].care_tasks[0].as_storage() == _task_row()
+    assert hass_storage[STORAGE_KEY]["minor_version"] == 25

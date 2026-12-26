@@ -7,15 +7,16 @@ import { SmartPlantsPanel } from "./panel.js";
 import { click, harness, overviewFor, overviewOf, role, sample, settle } from "./test-helpers.js";
 import type { PlantRecord } from "./types.js";
 import { headerReason } from "./views/plant.js";
-import { wateringRest } from "./watering-rest.js";
+import { restsAfterRain, wateringRest } from "./watering-rest.js";
 
 const NOW = Date.parse("2026-09-28T21:30:00Z");
 const WATERED = "2026-09-28T21:02:00+00:00";
+const UNTIL = "2026-09-29T21:02:00+00:00";
 const plant: PlantRecord = { ...structuredClone(sample), roles: { moisture: { ...role, sources: [{ entity_id: "sensor.mock_soil", registry_id: null }], primary_entity_id: "sensor.mock_soil" } } };
 // Too dry for its target, but healthy because the check rests after a watering.
 function rested(part: Partial<PlantOverview> = {}, state: "ok" | "low" | "stale" = "ok"): PlantOverview {
   const base = overviewFor(plant);
-  return { ...base, last_watered_at: WATERED, roles: { moisture: { ...base.roles.moisture!, value: 34, state, range: { min: 60, target: 70, max: 85 } } }, ...part };
+  return { ...base, last_watered_at: WATERED, moisture_rest: { needs_water_until: UNTIL, too_wet_until: UNTIL }, roles: { moisture: { ...base.roles.moisture!, value: 34, state, range: { min: 60, target: 70, max: 85 } } }, ...part };
 }
 const text = (node: Element | null | undefined) => (node?.shadowRoot ?? node)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
@@ -29,11 +30,11 @@ describe("soil moisture check after a watering", () => {
     // Watered yesterday evening: the check runs again later today.
     expect(wateringRest(ENGLISH, rested(), "UTC", NOW + 12 * 3_600_000)).toBe("today 9:02 PM");
   });
-  it("is over after 24 hours and never covers a reading that has a verdict of its own", () => {
+  it("ends when the backend says and never covers a reading that has a verdict of its own", () => {
     const end = Date.parse(WATERED) + 24 * 3_600_000;
     expect(wateringRest(ENGLISH, rested(), "UTC", end - 1000)).not.toBeNull();
     expect(wateringRest(ENGLISH, rested(), "UTC", end)).toBeNull();
-    expect(wateringRest(ENGLISH, rested({ last_watered_at: null }), "UTC", NOW)).toBeNull();
+    expect(wateringRest(ENGLISH, rested({ moisture_rest: { needs_water_until: null, too_wet_until: null } }), "UTC", NOW)).toBeNull();
     expect(wateringRest(ENGLISH, rested({}, "low"), "UTC", NOW)).toBeNull();
     expect(wateringRest(ENGLISH, rested({}, "stale"), "UTC", NOW)).toBeNull();
     expect(wateringRest(ENGLISH, rested({ status: "paused" }), "UTC", NOW)).toBeNull();
@@ -49,6 +50,16 @@ describe("soil moisture check after a watering", () => {
     expect(at(null)).toBeNull();
     // A limit an older backend doesn't send can't be missed.
     expect(at(10, { min: null, target: null, max: 85 })).toBeNull();
+  });
+  it("knows rain from a watering, and rain only pauses Too wet", () => {
+    const wet = (rest: NonNullable<PlantOverview["moisture_rest"]>, value = 90) => { const base = rested({ moisture_rest: rest }); return { ...base, roles: { moisture: { ...base.roles.moisture!, value } } }; };
+    const rain = wet({ needs_water_until: null, too_wet_until: UNTIL });
+    expect(wateringRest(ENGLISH, rain, "UTC", NOW)).toBe("tomorrow 9:02 PM"); expect(restsAfterRain(rain)).toBe(true);
+    expect(headerReason(ENGLISH, rain, NOW, "tomorrow 9:02 PM")).toBe("The soil got wet recently. Soil moisture is checked again from tomorrow 9:02 PM.");
+    expect(wateringRest(ENGLISH, wet({ needs_water_until: null, too_wet_until: UNTIL }, 34), "UTC", NOW)).toBeNull();
+    // Rain after the watering: the later end counts, and the rain is the reason.
+    expect(restsAfterRain(wet({ needs_water_until: WATERED, too_wet_until: UNTIL }))).toBe(true);
+    expect(restsAfterRain(wet({ needs_water_until: UNTIL, too_wet_until: UNTIL }))).toBe(false);
   });
   it("replaces the all-is-well sentence, but not a real problem", () => {
     expect(headerReason(ENGLISH, rested(), NOW, "tomorrow 9:02 PM")).toBe("Recently watered. Soil moisture is checked again from tomorrow 9:02 PM.");
@@ -82,7 +93,7 @@ describe("soil moisture check after a watering", () => {
   it("shows the reading neutrally on the dashboard card", async () => {
     const card = new SmartPlantsPlantCardContent();
     card.setConfig({ type: "custom:smart-plants-plant-card", device_id: DEVICE });
-    card.hass = cardHass({ "binary_sensor.office_aloe_needs_water": { entity_id: "binary_sensor.office_aloe_needs_water", state: "off", attributes: { last_watered: WATERED } } });
+    card.hass = cardHass({ "binary_sensor.office_aloe_needs_water": { entity_id: "binary_sensor.office_aloe_needs_water", state: "off", attributes: { last_watered: WATERED, resting_until: UNTIL } } });
     document.body.append(card); await settle(card);
     const bar = card.shadowRoot!.querySelector("sp-moisture-bar")!;
     expect(bar.shadowRoot!.querySelector(".dot")!.classList.contains("resting")).toBe(true);

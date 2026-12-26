@@ -107,6 +107,9 @@
     "unsnooze": {
       "service": "mdi:bell-ring-outline"
     },
+    "get_care_history": {
+      "service": "mdi:history"
+    },
     "get_report": {
       "service": "mdi:clipboard-text"
     }

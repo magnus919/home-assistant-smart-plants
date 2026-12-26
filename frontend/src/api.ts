@@ -18,6 +18,8 @@ import type {
 import { validCareEvent, validPlant, validPlantList, validResponse, validState } from "./validation.js";
 import { parseOverview } from "./overview-model.js";
 import type { PlantOverview } from "./overview-model.js";
+import { validPlantRise, validWaterDay, validWaterSource } from "./water-model.js";
+import type { IrrigationCheck, PlantRise, RainCheck, WaterAnswer, WaterHistory, WaterKind, WaterSource } from "./water-model.js";
 import { parseStatistics } from "./history-model.js";
 import type { HistoryPoint, StatisticsPeriod } from "./history-model.js";
 
@@ -101,12 +103,14 @@ export const api = {
   // first. `cursor` is the previous page's `nextCursor`; `facets` come with
   // the first page only.
   async careTimeline(hass: HomeAssistantLike, query: CareTimelineQuery, cursor?: string | null): Promise<CareTimelinePage> {
-    const result = await send<{ events?: unknown; care_photos?: unknown; next_cursor?: unknown; facets?: unknown }>(hass, {
+    const result = await send<{ events?: unknown; water?: unknown; care_photos?: unknown; next_cursor?: unknown; facets?: unknown }>(hass, {
       type: "smart_plants/care/timeline",
       ...query.plantId ? { plant_id: query.plantId } : {},
       ...query.kinds?.length ? { kinds: [...query.kinds] } : {},
       ...query.withPhotos ? { with_photos: true } : {},
       ...query.photoKinds?.length ? { photo_kinds: [...query.photoKinds] } : {},
+      ...query.water?.length ? { water: [...query.water] } : {},
+      ...query.care === false ? { care: false } : {},
       ...query.limit ? { limit: query.limit } : {},
       ...cursor ? { cursor } : {},
     });
@@ -116,11 +120,11 @@ export const api = {
       const { plant_id: plantId, retired, ...event } = item as Record<string, unknown>;
       return typeof plantId === "string" && plantId && validCareEvent(event) ? [{ ...event as unknown as CareEvent, plant_id: plantId, retired: retired === true } satisfies TimelineEvent] : [];
     });
-    const facets = result.facets as { kinds?: unknown; has_photos?: unknown } | null | undefined;
+    const facets = result.facets as { kinds?: unknown; has_photos?: unknown; water?: unknown } | null | undefined;
     return {
-      events, carePhotos: parseCarePhotos(result.care_photos),
+      events, water: Array.isArray(result.water) ? result.water.filter(validWaterDay) : [], carePhotos: parseCarePhotos(result.care_photos),
       nextCursor: typeof result.next_cursor === "string" && result.next_cursor ? result.next_cursor : null,
-      facets: facets && typeof facets === "object" ? { kinds: Array.isArray(facets.kinds) ? facets.kinds.filter((kind): kind is CareEvent["kind"] => typeof kind === "string") : [], hasPhotos: facets.has_photos === true } : null,
+      facets: facets && typeof facets === "object" ? { kinds: Array.isArray(facets.kinds) ? facets.kinds.filter((kind): kind is CareEvent["kind"] => typeof kind === "string") : [], hasPhotos: facets.has_photos === true, water: Array.isArray(facets.water) ? facets.water.filter((kind): kind is WaterKind => kind === "rain" || kind === "irrigation") : [] } : null,
     };
   },
   async addWatering(hass: HomeAssistantLike, plantId: string, revision: number, occurredAt: string, note: string | null): Promise<{ plant: PlantRecord; event: CareEvent }> {
@@ -307,7 +311,7 @@ export const api = {
     plantId: string,
     expectedRevision: number,
     role: string,
-    values: Record<string, number | null>,
+    values: Record<string, number | null> | { expected_state: string | null },
   ): Promise<PlantRecord> {
     const result = await send<{ plant: PlantRecord }>(hass, {
       type: "smart_plants/roles/set_threshold_overrides",
@@ -330,6 +334,41 @@ export const api = {
   },
   async setRoleStaleAfter(hass: HomeAssistantLike, plantId: string, expectedRevision: number, role: string, staleAfterSeconds: number): Promise<PlantRecord> {
     return (await send<{ plant: PlantRecord }>(hass, { type: "smart_plants/roles/set_stale_after", plant_id: plantId, expected_revision: expectedRevision, role, stale_after_seconds: staleAfterSeconds })).plant;
+  },
+
+  // Where rain is measured and which irrigations there are. Sources of a kind this panel doesn't know stay out.
+  async waterSources(hass: HomeAssistantLike): Promise<WaterSource[]> {
+    const result = await send<{ sources: unknown[] }>(hass, { type: "smart_plants/water/sources" });
+    return result.sources.filter(validWaterSource);
+  },
+  async checkRainSensor(hass: HomeAssistantLike, entityId: string, answer: string | null): Promise<RainCheck> {
+    return await send<RainCheck>(hass, { type: "smart_plants/water/check_rain_sensor", entity_id: entityId, ...(answer ? { answer } : {}) });
+  },
+  async setRainSensor(hass: HomeAssistantLike, input: { entity_id: string; excluded_plant_ids: string[]; answer?: string; source_id?: string }): Promise<void> {
+    await send(hass, { type: "smart_plants/water/set_rain_sensor", ...input });
+  },
+  async checkIrrigation(hass: HomeAssistantLike, entityId: string): Promise<IrrigationCheck> {
+    return await send<IrrigationCheck>(hass, { type: "smart_plants/water/check_irrigation", entity_id: entityId });
+  },
+  async setIrrigation(hass: HomeAssistantLike, input: { entity_id: string; name: string; plant_ids: string[]; source_id?: string }): Promise<void> {
+    await send(hass, { type: "smart_plants/water/set_irrigation", ...input });
+  },
+  // Wet soil of the last days nobody can explain, of all plants.
+  async unclearRises(hass: HomeAssistantLike): Promise<PlantRise[]> {
+    const result = await send<{ rises: unknown[] }>(hass, { type: "smart_plants/water/unclear" });
+    return result.rises.filter(validPlantRise);
+  },
+  async removeWaterSource(hass: HomeAssistantLike, sourceId: string): Promise<void> {
+    await send(hass, { type: "smart_plants/water/remove_source", source_id: sourceId });
+  },
+  async waterHistory(hass: HomeAssistantLike, plantId: string): Promise<WaterHistory> {
+    return await send<WaterHistory>(hass, { type: "smart_plants/water/history", plant_id: plantId });
+  },
+  async answerWater(hass: HomeAssistantLike, plantId: string, recordId: string, answer: WaterAnswer | null): Promise<void> {
+    await send(hass, { type: "smart_plants/water/answer", plant_id: plantId, record_id: recordId, answer });
+  },
+  async hideWater(hass: HomeAssistantLike, plantId: string, recordIds: string[], hidden: boolean): Promise<void> {
+    await send(hass, { type: "smart_plants/water/hide", plant_id: plantId, record_ids: recordIds, hidden });
   },
 
   // Status, readings, last watering and care task states for every plant in one call. Malformed

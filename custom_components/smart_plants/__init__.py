@@ -32,7 +32,7 @@ from .panel import (
 from .photo_meta import PhotoMetaStore
 from .provider import SpeciesProviderService
 from .providers import build_provider_registry
-from .repairs import MissingSourceRepairMonitor
+from .repairs import MissingSourceRepairMonitor, MissingWaterSourceMonitor
 from .services import async_setup_services
 from .storage import (
     SmartPlantsStorageError,
@@ -40,6 +40,7 @@ from .storage import (
     stored_inventory_version,
     supported_inventory_version,
 )
+from .water_store import async_remove_water_storage
 from .websocket_api import async_register as async_register_websocket
 
 _LOGGER = logging.getLogger(__name__)
@@ -287,6 +288,7 @@ async def async_setup_entry(  # noqa: PLR0915
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         panel_registration_started = True
         await async_register_panel(hass)
+        entry.async_on_unload(MissingWaterSourceMonitor(hass, manager).start())
         # Photo placeholders for older photos are computed in the background
         # once Home Assistant has started, so the decoding does not slow down
         # the start; unloading the manager cancels this.
@@ -363,8 +365,9 @@ async def async_remove_entry(
     await hass.async_add_executor_job(remove_cache_dir, hass)
     if preserve:
         # Preservation is an opt-in reinstall aid: the inventory file,
-        # every referenced image and the photo placeholders survive so a
-        # subsequent re-configuration picks the plants back up unchanged.
+        # every referenced image, the photo placeholders, the rain sensor, the
+        # irrigations and their records survive so a subsequent re-configuration
+        # picks the plants back up unchanged.
         return
 
     # Default removal deletes the entire image data directory alongside
@@ -375,3 +378,4 @@ async def async_remove_entry(
         raise SmartPlantsStorageError("Smart Plants image directory removal failed")
     await async_remove_storage(hass)
     await PhotoMetaStore(hass).async_remove()
+    await async_remove_water_storage(hass)

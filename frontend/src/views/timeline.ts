@@ -1,9 +1,10 @@
 // The care timeline page: the care entries of all plants, live and retired,
 // newest first, drawn as on a plant's timeline. A plant chip and a filter
-// (care kinds, only entries with photos) narrow it; entries load 50 at a time
+// (care kinds, only entries with photos, rain and irrigation) narrow it; entries load 50 at a time
 // while scrolling. The page is read-only: each entry has a button to its
 // plant, where it can be edited. The plant and the filters stay as chosen
-// while the panel is open; at first all shows but waterings without a photo.
+// while the panel is open; at first all shows but waterings without a photo,
+// rain and irrigation.
 import { LitElement, css, html, nothing } from "lit";
 import type { PropertyValues, TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -25,6 +26,7 @@ import { FILTER_AT_FIRST, activeFilters, ageLabel, ageText, mergeEntries, timeli
 import type { TimelineFilter } from "../timeline-model.js";
 import { TimelineWidth, scrollerOf } from "../timeline-width.js";
 import { photoQueue } from "../photo-queue.js";
+import type { WaterDay, WaterKind } from "../water-model.js";
 import type { ArchivedPlantSummary, CareEvent, CarePhotos, CareTask, CareTimelinePage, CareTimelineQuery, HomeAssistantLike, PhotoMeta, PlantRecord, TimelineEvent } from "../types.js";
 
 // Entries per page.
@@ -41,6 +43,7 @@ const STALE_MS = 60_000;
 
 type Kind = CareEvent["kind"];
 const KINDS = Object.keys(CARE_ICONS) as Kind[];
+const WATER_KINDS: readonly WaterKind[] = ["rain", "irrigation"];
 
 // What the user picked, kept while the panel is open.
 export const timelineChoice: { plantId: string | null; filter: TimelineFilter } = { plantId: null, filter: FILTER_AT_FIRST };
@@ -50,7 +53,7 @@ interface TimelinePlant { id: string; name: string; retired: boolean; imageId: s
 export interface TimelineOpenDetail { plantId: string; eventId: string; retired: boolean }
 
 const sameQuery = (a: CareTimelineQuery, b: CareTimelineQuery) =>
-  a.plantId === b.plantId && !!a.withPhotos === !!b.withPhotos && (a.kinds ?? []).join() === (b.kinds ?? []).join() && (a.photoKinds ?? []).join() === (b.photoKinds ?? []).join();
+  a.plantId === b.plantId && (a.water ?? []).join() === (b.water ?? []).join() && a.care === b.care && !!a.withPhotos === !!b.withPhotos && (a.kinds ?? []).join() === (b.kinds ?? []).join() && (a.photoKinds ?? []).join() === (b.photoKinds ?? []).join();
 
 export class SmartPlantsTimeline extends LitElement {
   static styles = [themeFallbacks, skeletonStyles, styles, plantStyles, timelineStyles, css`
@@ -138,6 +141,8 @@ export class SmartPlantsTimeline extends LitElement {
   @property({ attribute: false }) public refresh = 0;
 
   @state() private _events: TimelineEvent[] = [];
+  // Days with rain or irrigation, once asked for.
+  @state() private _water: WaterDay[] = [];
   @state() private _photos: CarePhotos = {};
   @state() private _cursor: string | null = null;
   // What the plant chosen has; null until its first page came.
@@ -277,8 +282,10 @@ export class SmartPlantsTimeline extends LitElement {
   private _query(): CareTimelineQuery {
     const { hidden, plainWaterings, photos } = timelineChoice.filter;
     const withPhotos = photos && (this._facets?.hasPhotos ?? true);
+    const water = withPhotos ? [] : WATER_KINDS.filter(kind => timelineChoice.filter.water.has(kind) && (this._facets?.water.includes(kind) ?? true));
+    const none = hidden.size >= KINDS.length;
     return {
-      plantId: timelineChoice.plantId, kinds: hidden.size ? KINDS.filter(kind => !hidden.has(kind)) : [], withPhotos,
+      plantId: timelineChoice.plantId, kinds: hidden.size && !none ? KINDS.filter(kind => !hidden.has(kind)) : [], withPhotos, water, ...none ? { care: false } : {},
       photoKinds: plainWaterings || withPhotos || hidden.has("watering") ? [] : ["watering"], limit: TIMELINE_PAGE,
     };
   }
@@ -298,8 +305,10 @@ export class SmartPlantsTimeline extends LitElement {
   // place. Not under the open viewer, whose photos would change.
   private _reread(): void {
     if (this._viewer || this.hasAttribute("hidden")) { this._due = true; return; }
-    this._retiredRead = this._loadRetired(); void this._loadFirst(this._events.length);
+    this._retiredRead = this._loadRetired(); void this._loadFirst(this._shown);
   }
+  // How many entries are shown.
+  private get _shown(): number { return this._events.length + this._water.length; }
 
   // Another page is about to show, for example after Back over several entries:
   // an open photo or filter must not stay behind, where the page no longer
@@ -352,9 +361,9 @@ export class SmartPlantsTimeline extends LitElement {
     this._due = false;
     const request = ++this._request;
     // Every kind is switched off: only what the plant has is still to ask for.
-    const none = timelineChoice.filter.hidden.size >= KINDS.length;
+    const none = this._query().care === false && !this._query().water?.length;
     if (this._facets && none) {
-      this._loaded = this._query(); this._events = []; this._cursor = null; this._more = "idle"; this._reading = false; this._status = "ready";
+      this._loaded = this._query(); this._events = []; this._water = []; this._cursor = null; this._more = "idle"; this._reading = false; this._status = "ready";
       return;
     }
     // Read again, the list goes on down to the entry that has focus.
@@ -362,7 +371,7 @@ export class SmartPlantsTimeline extends LitElement {
     const until = focused ? this._events.find(event => event.id === focused) : undefined;
     const beyond = (events: TimelineEvent[]) => !!until && !events.some(event => event.id === until.id) && Date.parse(events.at(-1)?.occurred_at ?? "") > Date.parse(until.occurred_at);
     this._more = "idle"; this._viewerLoading = false; this._reading = true;
-    if (!this._events.length || this._status === "error") this._status = "loading";
+    if (!this._shown || this._status === "error") this._status = "loading";
     try {
       let query = this._query();
       let page = await api.careTimeline(hass, query);
@@ -374,17 +383,17 @@ export class SmartPlantsTimeline extends LitElement {
         if (request !== this._request) return;
         if (page.facets) this._facets = page.facets;
       }
-      let events = none ? [] : page.events; let photos = page.carePhotos; let cursor = none ? null : page.nextCursor;
-      while (cursor && (events.length < keep || beyond(events))) {
+      let events = none ? [] : page.events; let water = none ? [] : page.water; let photos = page.carePhotos; let cursor = none ? null : page.nextCursor;
+      while (cursor && (events.length + water.length < keep || beyond(events))) {
         const next = await api.careTimeline(hass, query, cursor);
         if (request !== this._request) return;
-        events = mergeEntries(events, next.events); photos = { ...photos, ...next.carePhotos }; cursor = next.nextCursor;
+        events = mergeEntries(events, next.events); water = mergeEntries(water, next.water); photos = { ...photos, ...next.carePhotos }; cursor = next.nextCursor;
       }
       if (this._retiredRead) { await this._retiredRead; if (request !== this._request) return; }
       // The viewer was opened on the entries still shown.
       if (this._viewer) { this._due = true; return; }
       const place = keep ? this._place() : null; const order = this._events.map(event => event.id);
-      this._loaded = query; this._events = events; this._photos = photos; this._cursor = cursor; this._lastFacets = this._facets;
+      this._loaded = query; this._events = events; this._water = water; this._photos = photos; this._cursor = cursor; this._lastFacets = this._facets;
       this._status = "ready"; this._error = ""; this._outdated = false; this._showWaiting = false;
       if (place) void this.updateComplete.then(() => { if (!this.hasAttribute("hidden")) this._land(place.eventId, order, place.top, place.part); });
     } catch (e) {
@@ -410,7 +419,7 @@ export class SmartPlantsTimeline extends LitElement {
       const page = await api.careTimeline(hass, this._loaded, cursor);
       if (request !== this._request) return false;
       const known = new Set(this._events.map(event => event.id));
-      this._events = mergeEntries(this._events, page.events); this._photos = { ...this._photos, ...page.carePhotos };
+      this._events = mergeEntries(this._events, page.events); this._water = mergeEntries(this._water, page.water); this._photos = { ...this._photos, ...page.carePhotos };
       this._cursor = page.nextCursor; this._more = "idle"; this._showWaiting = false;
       if (focus || this.shadowRoot?.activeElement?.matches(".more button")) {
         const fresh = page.events.filter(event => !known.has(event.id)).map(event => event.id);
@@ -429,7 +438,7 @@ export class SmartPlantsTimeline extends LitElement {
 
   private _changed(scope = false): void {
     this._choice++;
-    if (scope) { this._facets = null; this._events = []; this._cursor = null; this._status = "loading"; this._viewer = null; void this._loadFirst(); return; }
+    if (scope) { this._facets = null; this._events = []; this._water = []; this._cursor = null; this._status = "loading"; this._viewer = null; void this._loadFirst(); return; }
     window.clearTimeout(this._debounce);
     this._debounce = window.setTimeout(() => void this._loadFirst(), FILTER_DEBOUNCE_MS);
   }
@@ -442,6 +451,10 @@ export class SmartPlantsTimeline extends LitElement {
   private _toggleKind(kind: Kind, on: boolean): void {
     const hidden = new Set(timelineChoice.filter.hidden); if (on) hidden.delete(kind); else hidden.add(kind);
     this._filter({ hidden });
+  }
+  private _toggleWater(kind: WaterKind, on: boolean): void {
+    const water = new Set(timelineChoice.filter.water); if (on) water.add(kind); else water.delete(kind);
+    this._filter({ water });
   }
   private _resetFilters(focusFilter = false): void {
     this._filter(FILTER_AT_FIRST);
@@ -536,20 +549,23 @@ export class SmartPlantsTimeline extends LitElement {
   private _filterCount(): number {
     const facets = this._facets ?? this._lastFacets;
     const { filter } = timelineChoice;
-    return activeFilters({ ...filter, photos: filter.photos && !!facets?.hasPhotos }, facets?.kinds ?? []);
+    return activeFilters({ ...filter, photos: filter.photos && !!facets?.hasPhotos }, facets?.kinds ?? [], facets?.water ?? []);
   }
 
   private _renderFilterOptions(): TemplateResult {
     const l = this.l; const facets = this._facets ?? this._lastFacets;
     const kinds = KINDS.filter(kind => facets?.kinds.includes(kind));
-    const { hidden, plainWaterings, photos } = timelineChoice.filter;
+    const { hidden, plainWaterings, photos, water } = timelineChoice.filter;
     const changed = (apply: (on: boolean) => void) => (e: Event) => apply((e.target as HTMLInputElement).checked);
+    // They have no photos, so they say nothing with photos only.
+    const wet = WATER_KINDS.filter(kind => facets?.water.includes(kind)).map(kind => html`<label class="fopt" style=${`--kc: ${kind === "rain" ? "var(--sp-info)" : CARE_COLORS.watering}`}><input type="checkbox" .checked=${water.has(kind)} ?disabled=${photos && !!facets?.hasPhotos}
+      @change=${changed(on => this._toggleWater(kind, on))}><ha-icon aria-hidden="true" icon=${kind === "rain" ? "mdi:weather-rainy" : "mdi:sprinkler-variant"}></ha-icon>${l.t(kind === "rain" ? "rainfall.rain" : "irrigation.irrigation")}</label>`);
     // Part of "Watering": it says nothing without it, or with photos only.
     const plain = () => html`<label class="fopt sub"><input type="checkbox" .checked=${plainWaterings} ?disabled=${hidden.has("watering") || (photos && !!facets?.hasPhotos)}
       @change=${changed(on => this._filter({ plainWaterings: on }))}>${l.t("timeline.plain_waterings")}</label>`;
     return html`<div class="fopts">
-      ${kinds.length ? html`<fieldset><legend>${l.t("timeline.kinds")}</legend>${kinds.map(kind => html`<label class="fopt" style=${`--kc: ${CARE_COLORS[kind]}`}><input type="checkbox" .checked=${!hidden.has(kind)}
-        @change=${changed(on => this._toggleKind(kind, on))}><ha-icon aria-hidden="true" .icon=${CARE_ICONS[kind]}></ha-icon>${l.t(`care_kind.${kind}`)}</label>${kind === "watering" ? plain() : nothing}`)}</fieldset>` : nothing}
+      ${kinds.length || wet.length ? html`<fieldset><legend>${l.t("timeline.kinds")}</legend>${kinds.map(kind => html`<label class="fopt" style=${`--kc: ${CARE_COLORS[kind]}`}><input type="checkbox" .checked=${!hidden.has(kind)}
+        @change=${changed(on => this._toggleKind(kind, on))}><ha-icon aria-hidden="true" .icon=${CARE_ICONS[kind]}></ha-icon>${l.t(`care_kind.${kind}`)}</label>${kind === "watering" ? plain() : nothing}`)}${wet}</fieldset>` : nothing}
       ${facets?.hasPhotos ? html`${kinds.length ? html`<hr>` : nothing}<label class="fopt"><input type="checkbox" .checked=${photos}
         @change=${changed(on => this._filter({ photos: on }))}><ha-icon aria-hidden="true" icon="mdi:image-multiple-outline"></ha-icon>${l.t("timeline.photos_only")}</label>` : nothing}
     </div>`;
@@ -591,6 +607,11 @@ export class SmartPlantsTimeline extends LitElement {
       <button slot="actions" type="button" class="btn outline" @click=${() => { this._resetFilters(); focusFilter(); }}>${l.t("timeline.reset_filters")}</button></sp-empty-state>`;
   }
 
+  // "Aloe, Fern", or how many plants when a list would be long.
+  private _plantList(ids: readonly string[]): string {
+    const names = ids.map(id => this._plant(id)?.name).filter((name): name is string => !!name);
+    return names.length > 3 ? this.l.tn(names.length, "rainfall.plants_one", "rainfall.plants_other") : names.join(", ");
+  }
   private _renderEntries(): TemplateResult {
     const l = this.l; const chosen = this._plant(timelineChoice.plantId);
     const one = !!timelineChoice.plantId;
@@ -602,6 +623,7 @@ export class SmartPlantsTimeline extends LitElement {
     const fold = (this._lastFacets?.kinds ?? []).some(kind => kind !== "watering" && (!asked.length || asked.includes(kind)));
     const timeline = renderCareTimeline({
       l, hass: this.hass, plantId: chosen?.id ?? "", events: this._events, photos: this._photos, acquiredAt: one ? chosen?.acquiredAt : null,
+      water: this._water, waterPlants: one ? undefined : day => this._plantList(day.plant_ids),
       title: event => this._title(event), level: 3, plantOf, columns: this._width.columns, more: !!this._cursor && !this._showWaiting, fold,
       onOpen: (event, photoId, trigger) => this._openViewer(event, photoId, trigger),
       ...one ? {} : {
@@ -636,12 +658,12 @@ export class SmartPlantsTimeline extends LitElement {
     let body: TemplateResult;
     if (this._status === "error") body = html`<div class="load-error error" role="alert"><span>${l.t("timeline.load_failed", { error: this._error })}</span>
       <button type="button" class="btn text sm" @click=${() => void this._loadFirst()}>${l.t("history.retry")}</button></div>`;
-    else if (this._status === "loading" && !this._events.length) body = html`<p class="sr-only" role="status">${l.t("timeline.loading")}</p>
+    else if (this._status === "loading" && !this._shown) body = html`<p class="sr-only" role="status">${l.t("timeline.loading")}</p>
       <div class="tl tl-wait" aria-hidden="true"><div class="tl-month"><div class="tl-days">${[220, 40, 40, 300, 40].map(height => html`<div class="tl-day"><span class="tl-ic"></span><span class="sk sk-card" style=${`height: ${height}px`}></span></div>`)}</div></div></div>`;
-    else if (!this._events.length) body = this._renderEmpty();
+    else if (!this._shown) body = this._renderEmpty();
     else body = this._renderEntries();
     // Without any care there is nothing to pick or filter.
-    const kinds = (this._facets ?? this._lastFacets)?.kinds.length;
+    const facets = this._facets ?? this._lastFacets; const kinds = (facets?.kinds.length ?? 0) + (facets?.water.length ?? 0);
     const bar = kinds || timelineChoice.plantId ? html`<div class="fbar">${this._renderPlantChip()}${kinds ? this._renderFilter() : nothing}</div>` : nothing;
     return html`<div class="tlpage pd">${bar}<h2 class="sr-only" tabindex="-1">${l.t("timeline.entries")}</h2>${body}${this._renderViewer()}</div>`;
   }

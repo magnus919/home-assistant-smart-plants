@@ -29,7 +29,8 @@ haven't saved yet are kept.
 
 Notes take up to 500 characters, other details up to 120. Every limit in Smart Plants counts
 characters, so an emoji counts as one. The **⋮** menu of an entry edits or
-deletes it. Chips at the top of **Care history** filter by type once there is more than one.
+deletes it. Chips at the top of **Care history** filter by type once there is more than one,
+for the types the plant has.
 **Care history** shows the 10 newest entries; **Show older** shows 10 more each time. Changing
 the filter starts again with 10.
 
@@ -161,6 +162,131 @@ The timeline is read again when you open it or go back to it, when the connectio
 when you return to the browser tab after a minute or more. Care logged elsewhere meanwhile doesn't
 show at once.
 
+### Placement and rain
+
+**Settings** > **Placement and water** says where a plant stands. The add-plant wizard asks for
+it in its first step.
+
+| Placement | Does rain reach it? |
+| --- | --- |
+| Indoors, Greenhouse, Shed or garage, Winter quarters | Never |
+| Outdoors | **Yes, open**, unless you choose **No, covered** |
+| Balcony or patio | Unknown until you choose **Yes, open** or **No, covered** |
+| Not specified | Unknown |
+
+Choosing another placement starts the question over. Changes in this card are saved right away.
+
+Earlier versions had a placement *covered outdoor* and a *rain exposure* of none, partial or
+full. They stay stored as they are. *Covered outdoor* shows as **Outdoors** with **No,
+covered**, or **Yes, open** if its rain exposure was full. Outdoors with no rain shows **No,
+covered**. A balcony with full or no rain shows that answer; with partial rain the question is
+still open.
+
+### Rain
+
+A rain sensor of your own shows when rain has watered your plants. Open **⋮** > **Rain and
+irrigation** on the overview and choose **Choose a rain sensor**. Smart Plants lists the sensors that measure rain
+(device class *precipitation* or *precipitation intensity*) and wet/dry sensors (*moisture*),
+but not the sensors your plants already use, such as a contact in a water tray.
+
+- **Preview:** before you save, the dialog shows the rain of the last 7 days as Smart Plants
+  reads it from that sensor.
+- **What the sensor shows:** Smart Plants finds out from the past values whether a sensor counts
+  since midnight or in total, or sends the rain since its last reading. Only when they don't tell,
+  it asks. A sensor that always shows the last 24 hours can't be used; most rain gauges have
+  another one that starts at 0 every day.
+- **An intensity** (mm/h) gives an estimated amount, shown as *about*. A wet/dry sensor only
+  tells that it rained.
+- **Plants:** rain counts for the plants it reaches by their [placement](#placement-and-rain).
+  Turn a plant off when this sensor isn't true for it. Answer the question for plants on a
+  balcony there too.
+- **When you save**, the last 7 days are taken over, as far as Home Assistant still has them.
+  They take the place of a watering Smart Plants had detected only when at least 1 mm surely
+  fell. For a wet/dry sensor, or one that sends the rain since its last reading, that often isn't
+  known, and the watering stays.
+
+A plant's **Care history** then has a line for each day with rain, for example *Rain 12 mm* and
+*Soil 22 → 48%*. Several rainy days in a row share one line, such as *3 rainy days, 22 mm*; tap
+it to see each day. The chip **Rain** lists every day and sums up the last 30 days. Less than 1 mm
+in a day is kept but gets no line, unless it wetted the soil together with rain before or after
+midnight. Amounts use Home Assistant's unit for precipitation.
+
+- **Rain is never a watering.** *Last watered*, the number of waterings and the care plan stay as
+  they are.
+- **Rain or watering:** when the soil gets wet from 15 minutes before the first rain until 2 hours
+  after the last, and at least 1 mm fell, it was the rain, and no watering is logged. Up to 6
+  hours after the rain, after less rain, or while the rain sensor sent nothing, Smart Plants asks
+  you: *Soil got wet*, with **Watering**, **Rain** and **False reading**. If it was wrong, choose
+  **⋮** > **This was a watering** on the rain's line. Your answer adds one entry; when you logged
+  that watering yourself, up to an hour before or after, it uses that one.
+  What rises again within an hour is the same question; a later rise gets its own.
+- **Rain that arrives late**, after the rain sensor or its station was offline, counts for the day
+  it arrives and is marked *Exact time unknown*. It takes the place of a watering that Smart
+  Plants had detected in that time, unless you edited that one or it has a note or a photo.
+- **Too wet waits:** after rain has reached the soil, *Too wet* stays off for 24 hours, as after a
+  watering. *Needs water* doesn't wait, so a pot that stays dry in the rain still asks for water.
+- **Remove rain from history** in the **⋮** menu hides a day for that plant only. For that plant it
+  then explains nothing any more, and *Too wet* doesn't wait because of it. If it goes on raining,
+  the new rain gets a line of its own.
+
+Smart Plants keeps 13 months of rain. When you remove the sensor, the rain so far stays in the
+history.
+
+### Irrigation
+
+A drip line or a sprinkler that Home Assistant controls can show in the care history when water
+ran. Smart Plants only reads its state. It never opens a valve or switches anything.
+
+Open **⋮** > **Rain and irrigation** on the overview and choose **Add irrigation**:
+
+- **Valve or switch:** a valve (device class *water* or none), a switch, or a binary sensor that
+  is on while water runs (device class *running* or none). An entity can belong to one irrigation,
+  and sensors your plants use aren't offered.
+- **Check:** the dialog says how often it ran in the last 7 days. If it has been on for 12 hours
+  or more, it asks whether this is the switch that turns an automation on and off; choose the
+  valve itself then. It also tells you when an automation of yours
+  [already logs these runs](automations.md#actions) as waterings.
+- **Name and plants:** choose the plants its water reaches. Recording starts when you save;
+  earlier runs aren't taken over.
+
+A plant's **Care history** then has a line for each run, for example *Irrigation, 20 min* with
+*Soil 22 → 48%*, or *Soil 18% afterwards* when the soil didn't get wetter. From the next day on,
+the runs of a day share one line, and days with nothing but rain and irrigation share one too.
+Tap a line to open it. Today, open questions and runs that need a look keep their own line. The
+chip **Irrigation** lists all runs and sums up the last 30 days.
+
+- **Irrigation is not a watering in the care log.** It never completes a care task, and it isn't
+  counted in the number of waterings. *Last watered* does show the latest run, marked
+  *(irrigation)*.
+- **Irrigation or watering:** when the soil gets wet from 15 minutes before a run until 2 hours
+  after it, it was the irrigation, and no watering is logged. If it rained at the same time, both
+  lines show the soil. Up to 6 hours after the run, while the source had no data, or when it is on
+  for unusually long, Smart Plants asks you. If it was wrong, choose **⋮** > **This was a
+  watering**.
+- **Needs water waits** until 2 hours after the end of the first run of the day. Later runs that
+  day don't make it wait again, and an alert that is already on stays on. So a clogged drip line
+  doesn't hide a dry plant. A run over midnight belongs to the day it began. **Too wet** waits
+  24 hours after a run that wet the soil, as after a watering.
+- **On for 12 hours or more** without a break counts as neither *Last watered* nor a reason to
+  wait, and its lines say *On for unusually long*. A watering that an automation logs
+  meanwhile keeps its own line. The page asks whether this is the switch for the automation.
+- **No data is never "off".** While the entity is unavailable, a run stays open. When it comes back
+  within 12 hours and is still on, the run goes on; when it is off, the run ends at the last time
+  it was known to be on and says *Exact end unknown*. A restart of Home Assistant works the same way.
+- **Waterings during a run:** one that your automation logs between the start of a run and 30
+  minutes after its end is the same water. It shares the line of the run, with its note; with a
+  photo it keeps its own line. **Watered** and other entries you make yourself are waterings of
+  their own.
+- **Other plants:** when you change the plants while water runs, the run stays one. Each plant
+  gets the time in which the water reached it.
+- **An entity that is gone** raises a repair issue. A renamed one keeps working.
+
+Below the irrigations, **Soil got wet** lists the open questions of all plants from the last 7
+days, only while there are any. An answer can be undone.
+
+The **Care timeline** of all plants can show rain and irrigation too. Both are off at first; turn
+them on under **Filter**. The filters only show once there is rain or irrigation.
+
 ### Waterings from the soil moisture sensor
 
 Smart Plants can log a watering by itself when nobody presses **Watered**. Where it's on, a
@@ -174,17 +300,19 @@ of the rise:
   the sensor sent it, or repeated it, in the past 24 hours and hasn't passed its **Not updating
   after** time (24 hours by default) since. So 40 % in the morning, no new reading all day, and
   85 % in the evening is a watering. A rise from 40 % to 56 % over five silent hours counts too.
-- A watering logged in the 6 hours before, by hand or by Smart Plants, wins, so a watering is
-  never logged twice. The soil settling after a watering doesn't log another one either.
-- A watering you log within 6 hours of one Smart Plants detected takes its place with your time
-  and note instead of adding a second one. This holds for **Watered** in the panel and on the
-  card, the **Watered** button entity and the `smart_plants.log_care` action. If you had added
-  a note to the detected watering and your entry has none, your entry keeps that note; if both
-  have one, yours wins. Photos added to the detected watering move to your entry. A detected
-  watering stays as it is when its photos would take your entry past 4 photos, or when your
-  entry already took over the note of another one. **Undo** after such a replacement removes
-  your entry, with the note and photos it took over, and doesn't bring the detected one back,
-  so the plant has no watering logged for that time.
+- A watering that is already in the care history wins when it is less than 6 hours away from the
+  rise, before or after it, whoever logged it. So a watering is never logged twice, and the soil
+  settling after a watering doesn't log another one.
+- A watering you log less than 6 hours before or after one Smart Plants detected takes its place
+  with your time and note instead of adding a second one. If two detected waterings are that
+  close, only the closest one is replaced, or the later one when both are equally close. This
+  holds for **Watered** in the panel and on the card, the **Watered** button entity and the
+  `smart_plants.log_care` action. If you had added a note to the detected watering and your
+  entry has none, your entry keeps that note; if both have one, yours wins. Photos added to the
+  detected watering move to your entry. A detected watering stays as it is when its photos would
+  take your entry past 4 photos. **Undo** after such a replacement removes your entry, with the
+  note and photos it took over, and doesn't bring the detected one back, so the plant has no
+  watering logged for that time.
 - The care history marks the entry *from sensor*. It has no note until you add one, and
   its `provenance` is `sensor` in the WebSocket API. Edit or delete it like any other entry.
 - With several sensors, the value can jump without any water when a sensor drops out, comes
@@ -194,18 +322,23 @@ of the rise:
   is paused and resumed, it starts from the first reading it gets, so a watering in between is
   only logged when that reading still shows the soil from before.
 
-Outdoors, rain raises the soil moisture just the same, so the **Placement** of the plant
-decides by default:
+Rain raises the soil moisture just the same, so by default the plant's
+[placement](#placement-and-rain) decides:
 
-- **On** for an indoor plant and in a greenhouse.
-- **Off** in the other placements, and for a plant without a placement.
-- **Off** for plants that existed before Smart Plants could detect waterings, whatever their
-  placement, because it writes to the care history by itself.
+- **On** where no rain arrives.
+- **Off** where rain arrives, and while it's unknown whether it does.
 
-To choose for one plant, open **Settings** > **More details** and set **Detect waterings** to
-**On** or **Off**. **Follow placement** goes back to the default and
-says what it means for the plant right now. A retired plant keeps this choice when you restore
-it. The add-plant wizard asks for the placement in its first step.
+The **Detect waterings** switch in the **Placement and water** card on the plant's **Settings**
+tab shows what applies and why. Use it to choose differently for one plant. If you turn it on
+where rain arrives, rain counts as a watering there too, unless a [rain sensor](#rain) covers the
+plant. Water from an [irrigation](#irrigation) you added is never logged as a watering. Once a plant has its own choice, it
+keeps it when you change the placement. While that choice differs from the default, **Use the
+default for this placement** goes back to it. A retired plant keeps its choice when you restore
+it.
+
+An update never turns detection on for a plant you already have. Plants from before Smart Plants
+could detect waterings, and plants where detection was off but would be on by the rules above,
+have it off as their own choice.
 
 Each plant keeps up to 256 entries. Beyond that, Smart Plants removes the oldest watering
 first, then the oldest note, then the oldest entry that isn't the latest of its type. All
@@ -214,6 +347,15 @@ storage is full" until you delete old entries.
 
 To log care from an automation, for example with an NFC tag, use the
 [`smart_plants.log_care`](automations.md#actions) action.
+
+### Water trays
+
+To get a reminder, add a custom reading task such as *Refill tray*. Choose
+**Water tray**, then **Is dry** and, for example, two hours. After you mark
+it done, the contact must get wet before the reminder can repeat. **Is wet** works
+the other way around. A shared tray may only need one reminder.
+
+Rain can also fill the tray, so a wet reading never logs a watering.
 
 ## Add a care task
 
@@ -231,7 +373,7 @@ Select **Add task**, pick the type and choose when it is due:
 - **Once a year.** A range of months, such as March to April or November to February. If the
   range ends without a Done, the task shows *Missed this year*. A Done or skip up to 60 days
   before the range starts already counts for it, but not one from inside the previous range.
-- **Reading.** Due when a sensor or the forecast is below or above a value, see
+- **Reading.** Due when a reading meets a condition, see
   [Reading tasks](#reading-tasks).
 
 A custom task needs a name of up to 60 characters. **Instructions** take up to 4,000
@@ -268,11 +410,11 @@ In the task editor:
 - **Reading.** One of **This plant's sensors**, **Any other sensor…**, or **Weather forecast**
   when Home Assistant has a weather entity with a forecast. A plant sensor follows the plant's
   reading, so the task keeps working when you replace the sensor. Battery isn't offered.
-- **Due when.** **Below** or **Above** a **Value**.
+- **Due when.** **Below** or **Above** a **Value**, or **Is wet** or **Is dry** for a water tray.
 - **Only after** (under **More options**). The reading must stay on the due side for this many
   hours, 0 to 72. A restart starts the count again.
 - **Due again after** (under **More options**). After Done, the task waits until the reading
-  passes this value. This gives one reminder for a cold spell instead of several.
+  passes this value. For a water contact the opposite state resets the reminder automatically.
 
 When the species has a minimum temperature from OpenPlantBook, the editor offers it as the
 value.
@@ -285,7 +427,7 @@ A reading task shows one of these states:
 | *Below 5 °C since 8:10 PM · due 10:10 PM* | **Only after** is counting. |
 | *Due · 3 °C* | The task is due. |
 | *Done Nov 12 · still cold* | Done, waiting for the reading to pass **Due again after**. |
-| *No reading* | The sensor gives no number. The task keeps its state until a reading arrives. |
+| *No reading* | The sensor gives no usable reading. The task keeps its state until a reading arrives. |
 
 If the reading passes **Due again after** (or the value itself, without it) before you select
 **Done**, the task stops being due. The examples here use °C; with Home Assistant set to °F, the

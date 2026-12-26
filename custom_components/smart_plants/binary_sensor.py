@@ -153,6 +153,8 @@ class _MoistureBinaryBase(SmartPlantsBinarySensorEntity):
     """Common wiring to the plant's MoistureController."""
 
     _computed_gated: bool = True
+    # Only the current state matters, so the history leaves it out.
+    _unrecorded_attributes = SNOOZE_ATTRIBUTES | {"resting_until", "last_watered_by"}
 
     def __init__(self, manager: SmartPlantsManager, plant_id: str, role: str) -> None:
         super().__init__(manager, plant_id, role, role)
@@ -187,6 +189,11 @@ class _MoistureBinaryBase(SmartPlantsBinarySensorEntity):
 
     def _on_plant_reenabled(self) -> None:
         self._attach_controller_listener()
+
+    @staticmethod
+    def _resting(until: datetime | None) -> dict[str, Any]:
+        """Return until when this alert stays off; nothing while it doesn't rest."""
+        return {} if until is None else {"resting_until": until.isoformat()}
 
     @property
     def available(self) -> bool:
@@ -223,7 +230,13 @@ class _NeedsWaterBinary(_MoistureBinaryBase):
         plant = self._manager.snapshot.plants.get(self._plant_id)
         if plant is None:
             return {}
-        return {"last_watered": plant.care_summary()["last_watered_at"]}
+        controller = self._manager.get_moisture_controller(self._plant_id)
+        last_watered, by_irrigation = self._manager.water.last_watered(plant)
+        return {
+            "last_watered": last_watered,
+            **({"last_watered_by": "irrigation"} if by_irrigation else {}),
+            **self._resting(controller and controller.needs_water_rest_until),
+        }
 
 
 class _TooWetBinary(_MoistureBinaryBase):
@@ -243,6 +256,10 @@ class _TooWetBinary(_MoistureBinaryBase):
             return None
         return bool(result.too_wet)
 
+    def _alert_attributes(self) -> dict[str, Any]:
+        controller = self._manager.get_moisture_controller(self._plant_id)
+        return self._resting(controller and controller.too_wet_rest_until)
+
 
 class _SensorStaleBinary(_MoistureBinaryBase):
     _attr_translation_key = ROLE_SENSOR_STALE
@@ -258,7 +275,9 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         super().__init__(manager, plant_id, ROLE_SENSOR_STALE)
         # role -> (controller, unsubscribe) while attached; ``None`` detached.
         self._inputs: dict[str, tuple[Any, Callable[[], None]]] | None = None
-        self._written_problems: tuple[dict[str, str], dict[str, str]] | None = None
+        self._written_problems: (
+            tuple[dict[str, str], dict[str, str], str | None] | None
+        ) = None
 
     @property
     def is_on(self) -> bool | None:
@@ -300,7 +319,7 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         if self._problems() != self._written_problems:
             self.async_write_ha_state()
 
-    def _problems(self) -> tuple[dict[str, str], dict[str, str]]:
+    def _problems(self) -> tuple[dict[str, str], dict[str, str], str | None]:
         """Return the input problems and the stress problems of the other roles."""
         evaluations = {}
         for role in STRESS_ROLE_ORDER:
@@ -310,6 +329,7 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         return (
             {problem.role: problem.kind for problem in input_problems(evaluations)},
             {problem.role: problem.kind for problem in stress_problems(evaluations)},
+            getattr(evaluations.get("water_presence"), "value", None),
         )
 
     def _alert_attributes(self) -> dict[str, Any]:
@@ -328,8 +348,10 @@ class _SensorStaleBinary(_MoistureBinaryBase):
         if plant is None:
             return {}
         self._written_problems = self._problems()
-        inputs, stresses = self._written_problems
+        inputs, stresses, water = self._written_problems
+        # The card can show the contact without a new entity or a source ID.
         return {
+            **({"water_presence": water} if water is not None else {}),
             "sources": len(plant.moisture.sources),
             "photo_id": None if plant.image is None else plant.image.id,
             "input_problems": inputs,

@@ -175,7 +175,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -204,7 +204,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -233,7 +233,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -262,7 +262,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -291,7 +291,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -320,7 +320,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -349,7 +349,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -378,7 +378,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -407,7 +407,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -436,7 +436,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -725,6 +725,14 @@
           "issue_resolved": "The source assignment has already been repaired or removed."
         }
       }
+    },
+    "rain_sensor_missing": {
+      "title": "Smart Plants: rain sensor missing",
+      "description": "The rain sensor {entity_id} no longer exists in Home Assistant. Smart Plants keeps the rain it has recorded and adds no more until you choose another sensor or remove this one."
+    },
+    "irrigation_missing": {
+      "title": "Smart Plants: irrigation missing",
+      "description": "{entity_id}, the entity of the irrigation {name}, no longer exists in Home Assistant. Smart Plants keeps the runs it has recorded and adds no more until you choose another entity or remove the irrigation."
     }
   },
   "selector": {
@@ -811,6 +819,15 @@
     "unsnooze": {
       "name": "Resume alerts",
       "description": "Ends the alert snooze of Smart Plants plants now. Target the All plants entity to end the snooze of every plant."
+    },
+    "get_care_history": {
+      "name": "Get care history",
+      "description": "Returns the retained care events for one plant, newest first. Requires administrator access.",
+      "fields": {
+        "device_id": {
+          "name": "Plant"
+        }
+      }
     },
     "get_report": {
       "name": "Get plant report",

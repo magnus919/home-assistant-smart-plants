@@ -256,13 +256,17 @@ function readingFields(ctx: TaskEditorContext, err: (field: keyof DraftErrors) =
     ${other ? entityPicker(ctx, pickEntity) : nothing}
     ${forecast && (weather.length > 1 || !listed) ? weatherPicker(ctx, weather, missing, entityId => pickForecast(forecast, entityId)) : nothing}
     ${errors.source === "care_plan.error_weather_missing" ? nothing : fieldError("task-source-error", err("source"))}
-    <div class="grid2">
+    ${draft.role === "water_presence" ? html`<label>${l.t("care_plan.due_when")}
+      <select @change=${(e: Event) => ctx.onChange({ condition: (e.target as HTMLSelectElement).value === "is_wet" ? "is_wet" : "is_dry" })}>
+        <option value="is_dry" ?selected=${draft.condition === "is_dry"}>${l.t("care_plan.is_dry")}</option>
+        <option value="is_wet" ?selected=${draft.condition === "is_wet"}>${l.t("care_plan.is_wet")}</option>
+      </select></label>` : html`<div class="grid2">
       <label>${l.t("care_plan.due_when")}<select @change=${(e: Event) => ctx.onChange({ condition: (e.target as HTMLSelectElement).value === "above" ? "above" : "below" })}>
         <option value="below" ?selected=${draft.condition === "below"}>${l.t("care_plan.below")}</option>
         <option value="above" ?selected=${draft.condition === "above"}>${l.t("care_plan.above")}</option></select></label>
       <label>${l.t("care_plan.value")}<span class="suffix-field"><input type="text" inputmode="decimal" required .value=${displayField(l, draft.value, unit)} placeholder=${l.t("care_plan.value_placeholder")}
           aria-invalid=${errors.value ? "true" : "false"} aria-describedby=${errors.value ? "task-value-error" : nothing}
-          @input=${(e: Event) => ctx.onChange({ value: taskInput(l, unit, (e.target as HTMLInputElement).value) })}>${unit ? html`<span class="suffix">${displayUnit(l, unit)}</span>` : nothing}</span></label></div>
+          @input=${(e: Event) => ctx.onChange({ value: taskInput(l, unit, (e.target as HTMLInputElement).value) })}>${unit ? html`<span class="suffix">${displayUnit(l, unit)}</span>` : nothing}</span></label></div>`}
     ${fieldError("task-value-error", err("value"))}
     ${suggestion === null ? nothing : value === suggestion
       ? html`<div class="note-hint small"><ha-icon aria-hidden="true" icon="mdi:book-open-variant"></ha-icon><span>${l.t("care_plan.min_temp_applied")}</span></div>`
@@ -311,12 +315,12 @@ function readingMore(ctx: TaskEditorContext, err: (field: keyof DraftErrors) => 
         : html`<label>${l.t("care_plan.for_hours")}<span class="suffix-field"><input type="number" inputmode="decimal" min="0" max=${MAX_FOR_HOURS} step="any" .value=${draft.forHours}
           aria-invalid=${errors.forHours ? "true" : "false"} aria-describedby=${describe("task-for-hint", !!errors.forHours, "task-for-error")}
           @input=${(e: Event) => ctx.onChange({ forHours: (e.target as HTMLInputElement).value })}><span class="suffix">${l.t("care_plan.hours")}</span></span></label>`}
-      <label>${l.t(draft.condition === "below" ? "care_plan.reset_after_above" : "care_plan.reset_after_below")}<span class="suffix-field"><input type="text" inputmode="decimal" .value=${displayField(l, draft.resetValue, unit)} placeholder=${displayField(l, draft.value.trim(), unit)}
+      ${draft.role === "water_presence" ? nothing : html`<label>${l.t(draft.condition === "below" ? "care_plan.reset_after_above" : "care_plan.reset_after_below")}<span class="suffix-field"><input type="text" inputmode="decimal" .value=${displayField(l, draft.resetValue, unit)} placeholder=${displayField(l, draft.value.trim(), unit)}
           aria-invalid=${errors.resetValue ? "true" : "false"} aria-describedby=${describe("task-reset-hint", !!errors.resetValue, "task-reset-error")}
-          @input=${(e: Event) => ctx.onChange({ resetValue: taskInput(l, unit, (e.target as HTMLInputElement).value) })}>${unit ? html`<span class="suffix">${displayUnit(l, unit)}</span>` : nothing}</span></label></div>
+          @input=${(e: Event) => ctx.onChange({ resetValue: taskInput(l, unit, (e.target as HTMLInputElement).value) })}>${unit ? html`<span class="suffix">${displayUnit(l, unit)}</span>` : nothing}</span></label>`}</div>
     ${forecast ? nothing : fieldError("task-for-error", err("forHours"))}${fieldError("task-reset-error", err("resetValue"))}
     ${forecast ? html`<span class="small muted" id="task-ahead-hint">${l.t("care_plan.look_ahead_hint")}</span>` : html`<span class="small muted" id="task-for-hint">${l.t("care_plan.for_hours_hint")}</span>`}
-    <span class="small muted" id="task-reset-hint">${l.t("care_plan.reset_hint")}</span></div>`;
+    ${draft.role === "water_presence" ? nothing : html`<span class="small muted" id="task-reset-hint">${l.t("care_plan.reset_hint")}</span>`}</div>`;
 }
 
 function scheduleOf(draft: TaskDraft) {

@@ -1,6 +1,7 @@
 {
   "domain": "smart_plants",
   "name": "Smart Plants",
+  "after_dependencies": ["recorder"],
   "codeowners": ["@mikekuss"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],

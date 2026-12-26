@@ -414,8 +414,8 @@ async def test_new_plant_view_includes_default_for_every_source_role(
     assert listed["success"] is True
 
     for view in (created["result"]["plant"], listed["result"]["plants"][0]):
-        assert set(view["roles"]) == set(SOURCE_ROLES)
-        for role in NON_MOISTURE_ROLES:
+        assert set(view["roles"]) == {*SOURCE_ROLES, "water_presence"}
+        for role in (*NON_MOISTURE_ROLES, "water_presence"):
             definition = require_role(role)
             assert definition.serialize_config is not None
             assert view["roles"][role] == definition.serialize_config(
@@ -424,7 +424,8 @@ async def test_new_plant_view_includes_default_for_every_source_role(
 
     fixture = json.loads(ROLE_VIEW_DEFAULTS_FIXTURE.read_text(encoding="utf-8"))
     assert fixture == {
-        role: created["result"]["plant"]["roles"][role] for role in NON_MOISTURE_ROLES
+        role: created["result"]["plant"]["roles"][role]
+        for role in (*NON_MOISTURE_ROLES, "water_presence")
     }
 
     stored = manager.get_plant(created["result"]["plant"]["id"])
@@ -451,7 +452,7 @@ async def test_role_set_sources_from_default_view_on_new_plant(
     assert [s["entity_id"] for s in view["roles"]["temperature"]["sources"]] == [
         "sensor.air"
     ]
-    assert set(view["roles"]) == set(SOURCE_ROLES)
+    assert set(view["roles"]) == {*SOURCE_ROLES, "water_presence"}
     stored = manager.get_plant(plant.id)
     assert stored is not None
     assert set(stored.as_storage()["roles"]) == {"moisture", "temperature"}

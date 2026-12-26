@@ -23,7 +23,7 @@ from custom_components.smart_plants.manager import (
 from custom_components.smart_plants.models import PlantRecord
 from custom_components.smart_plants.schema_library import vol
 from custom_components.smart_plants.services import (
-    ACTION_PROVENANCE,
+    SERVICE_GET_CARE_HISTORY,
     SERVICE_GET_REPORT,
     SERVICE_LOG_CARE,
     SERVICE_SKIP_CARE_TASK,
@@ -40,9 +40,12 @@ from homeassistant.exceptions import (
     ServiceValidationError,
     Unauthorized,
 )
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.script import Script
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from homeassistant.util.yaml import parse_yaml
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
@@ -152,6 +155,7 @@ async def test_actions_are_registered_once_and_survive_reload(
         SERVICE_SKIP_CARE_TASK,
         SERVICE_SNOOZE,
         SERVICE_UNSNOOZE,
+        SERVICE_GET_CARE_HISTORY,
         SERVICE_GET_REPORT,
     }
 
@@ -193,7 +197,7 @@ async def test_actions_stay_registered_after_unload_and_report_not_loaded(
 # --- log_care with plant devices -------------------------------------------
 
 
-async def test_log_watering_for_device_uses_action_provenance_without_revision(
+async def test_log_watering_for_device_without_revision(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     now = dt_util.utcnow().replace(microsecond=0)
@@ -212,7 +216,7 @@ async def test_log_watering_for_device_uses_action_provenance_without_revision(
     assert after.revision == before.revision + 1
     (event,) = after.care_events
     assert event.kind == "watering"
-    assert event.provenance == "action"
+    assert event.provenance == "automation"
     assert event.task_id is None
     assert event.payload == {"note": None}
     assert dt_util.parse_datetime(event.occurred_at) == now
@@ -288,7 +292,7 @@ async def test_log_other_kinds_for_device(
 
     (event,) = _plant_record(entry, plant_id).care_events
     assert event.kind == kind
-    assert event.provenance == "action"
+    assert event.provenance == "automation"
     assert dict(event.payload) == payload
     assert dt_util.parse_datetime(event.occurred_at) == occurred
 
@@ -332,7 +336,7 @@ async def test_log_care_for_multiple_devices(hass: HomeAssistant) -> None:
 
     for plant_id in (first, second):
         (event,) = _plant_record(entry, plant_id).care_events
-        assert event.provenance == "action"
+        assert event.provenance == "automation"
 
 
 async def test_log_care_device_requires_kind(hass: HomeAssistant) -> None:
@@ -531,7 +535,7 @@ async def test_log_care_for_task_entity_completes_task(hass: HomeAssistant) -> N
     (event,) = plant.care_events
     assert event.kind == "fertilizing"
     assert event.task_id == task_id
-    assert event.provenance == "action"
+    assert event.provenance == "automation"
     assert event.payload["note"] == "Spring"
     task = plant.care_task(task_id)
     assert task is not None
@@ -660,7 +664,7 @@ async def test_log_care_for_tasks_of_several_plants_and_a_device(
     assert sorted(str(event.task_id) for event in second_events) == sorted(
         ["None", second_task]
     )
-    assert {event.provenance for event in second_events} == {"action"}
+    assert {event.provenance for event in second_events} == {"automation"}
 
 
 async def test_log_care_returns_the_created_events(hass: HomeAssistant) -> None:
@@ -753,7 +757,7 @@ async def test_log_care_for_plant_entity_logs_care(hass: HomeAssistant) -> None:
         (event,) = _plant_record(entry, plant_id).care_events
         assert event.kind == "watering"
         assert event.task_id is None
-        assert event.provenance == "action"
+        assert event.provenance == "automation"
 
 
 async def test_log_care_for_plant_entity_requires_kind(hass: HomeAssistant) -> None:
@@ -1330,7 +1334,7 @@ async def test_failed_multi_target_action_changes_no_target(
             kind="note",
             occurred_at=dt_util.now().replace(microsecond=0).isoformat(),
             payload={"text": note},
-            provenance=ACTION_PROVENANCE,
+            provenance="automation",
         )
     else:
         targets = [
@@ -1395,6 +1399,132 @@ async def _user(hass: HomeAssistant, group_id: str) -> MockUser:
     group = await hass.auth.async_get_group(group_id)
     assert group is not None
     return MockUser(groups=[group]).add_to_hass(hass)
+
+
+CARE_READS = (SERVICE_GET_CARE_HISTORY,)
+
+
+async def _read_care(
+    hass: HomeAssistant, service: str, data: dict[str, Any], user_id: str | None = None
+) -> dict[str, Any]:
+    result = await hass.services.async_call(
+        DOMAIN,
+        service,
+        data,
+        blocking=True,
+        return_response=True,
+        context=Context(user_id=user_id),
+    )
+    assert result is not None
+    return dict(result)
+
+
+@pytest.mark.parametrize("service", CARE_READS)
+async def test_private_care_access(hass: HomeAssistant, service: str) -> None:
+    entry = await _setup(hass)
+    plant_id = await _plant(hass, entry, "Aloe")
+    device = _device_id(hass, plant_id)
+    target = {"device_id": device}
+    user = await _user(hass, GROUP_ID_USER)
+    for user_id in (user.id, "missing"):
+        with pytest.raises(Unauthorized):
+            await _read_care(hass, service, target, user_id)
+    for invalid in ({}, {"device_id": [device, "other"]}, {**target, "area_id": "all"}):
+        with pytest.raises(vol.Invalid):
+            await _read_care(hass, service, invalid)
+    with pytest.raises(ServiceValidationError):
+        await _read_care(hass, service, {"device_id": "missing"})
+    other = MockConfigEntry(domain="mock_other")
+    other.add_to_hass(hass)
+    foreign = dr.async_get(hass).async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={("mock_other", "lamp")}
+    )
+    with pytest.raises(ServiceValidationError):
+        await _read_care(hass, service, {"device_id": foreign.id})
+    admin = await _user(hass, GROUP_ID_ADMIN)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await _read_care(hass, service, target, admin.id)
+    assert result["plant_id"] == plant_id
+    assert result["device_id"] == device
+    assert result["plant"] == "Aloe"
+    assert result["paused"] is False
+    assert result == await _read_care(hass, service, target)
+    manager = _manager(entry)
+    await manager.async_disable_plant(
+        plant_id, expected_revision=manager.get_plant(plant_id).revision
+    )
+    paused = await _read_care(hass, service, target)
+    assert paused["plant_id"] == plant_id
+    assert paused["paused"] is True
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    with pytest.raises(ServiceValidationError) as exc:
+        await _read_care(hass, service, target, admin.id)
+    assert exc.value.translation_key == "integration_not_loaded"
+
+
+@pytest.mark.parametrize("service", CARE_READS)
+async def test_care_read_script(hass: HomeAssistant, service: str) -> None:
+    entry = await _setup(hass)
+    plant_id = await _plant(hass, entry, "Aloe")
+    sequence = cv.SCRIPT_SCHEMA(
+        [
+            {
+                "action": f"{DOMAIN}.{service}",
+                "data": {"device_id": _device_id(hass, plant_id)},
+                "response_variable": "care",
+            }
+        ]
+    )
+    result = await Script(hass, sequence, "Read care", DOMAIN).async_run()
+    assert result is not None
+    assert result.variables["care"]["plant_id"] == plant_id
+
+
+async def test_history_matches_panel(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    manager = _manager(entry)
+    plant_id = await _plant(hass, entry, "Aloe")
+    target = {"device_id": _device_id(hass, plant_id)}
+    assert (await _read_care(hass, SERVICE_GET_CARE_HISTORY, target))["events"] == []
+    for days, origin in enumerate(("sensor", "manual", "automation"), start=1):
+        await manager.async_add_watering(
+            plant_id,
+            expected_revision=None,
+            occurred_at=(dt_util.utcnow() - timedelta(days=days)).isoformat(),
+            note=origin,
+            provenance=origin,
+        )
+    await _call(hass, SERVICE_LOG_CARE, {**target, "kind": "watering"})
+    before = manager.get_plant(plant_id)
+    panel = manager.care_history(plant_id)
+    result = await _read_care(hass, SERVICE_GET_CARE_HISTORY, target)
+    for event, stored in zip(result["events"], panel["events"], strict=True):
+        assert set(event) == {
+            "event_id",
+            "kind",
+            "occurred_at",
+            "local_date",
+            "provenance",
+            "task_id",
+            "payload",
+        }
+        assert event["event_id"] == stored["id"]
+        for key in event.keys() - {"event_id"}:
+            assert event[key] == stored[key]
+    assert result["summary"] == panel["summary"]
+    assert [event["provenance"] for event in result["events"]] == [
+        "automation",
+        "sensor",
+        "manual",
+        "automation",
+    ]
+    assert result["events"][1]["payload"]["note"] == "sensor"
+    assert manager.get_plant(plant_id) == before
+    await _call(hass, SERVICE_LOG_CARE, {**target, "kind": "note", "note": "Blooming"})
+    history = await _read_care(hass, SERVICE_GET_CARE_HISTORY, target)
+    note = next(event for event in history["events"] if event["kind"] == "note")
+    assert note["payload"]["text"] == "Blooming"
 
 
 MUTATING_SERVICES = (
@@ -1486,3 +1616,55 @@ async def test_read_only_user_is_refused_over_rest(
 
     assert response.status == HTTPStatus.UNAUTHORIZED
     assert _plant_record(entry, plant_id) == before
+
+
+# --- Who logged it -----------------------------------------------------------
+
+
+async def test_a_call_by_a_person_is_no_automation(
+    hass: HomeAssistant, hass_admin_user: MockUser
+) -> None:
+    entry = await _setup(hass)
+    plant_id = await _plant(hass, entry, "Aloe")
+    data = {"device_id": _device_id(hass, plant_id), "kind": "pruning"}
+    assert await async_setup_component(
+        hass,
+        "script",
+        {
+            "script": {
+                "prune": {
+                    "sequence": [{"action": "smart_plants.log_care", "data": data}]
+                }
+            }
+        },
+    )
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "alias": "prune",
+                "triggers": {"trigger": "event", "event_type": "prune"},
+                "actions": {"action": "smart_plants.log_care", "data": data},
+            }
+        },
+    )
+    person = Context(user_id=hass_admin_user.id)
+
+    async def _logged() -> str:
+        await hass.async_block_till_done()
+        return _plant_record(entry, plant_id).care_events[-1].provenance
+
+    await hass.services.async_call(
+        DOMAIN, SERVICE_LOG_CARE, data, blocking=True, context=person
+    )
+    assert await _logged() == "action"
+    # A script a person starts is the person; the same one in a schedule isn't.
+    await hass.services.async_call("script", "prune", blocking=True, context=person)
+    assert await _logged() == "action"
+    await hass.services.async_call("script", "prune", blocking=True)
+    assert await _logged() == "automation"
+    # Whatever triggered it, an automation is one.
+    hass.bus.async_fire("prune", context=person)
+    assert await _logged() == "automation"
+    assert len(_plant_record(entry, plant_id).care_events) == 4

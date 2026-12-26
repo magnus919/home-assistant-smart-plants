@@ -4,11 +4,14 @@
 // Rendering lives in views/care-timeline.ts.
 import type { Localizer } from "./localize.js";
 import type { CareEvent } from "./types.js";
+import type { WaterDay, WaterKind } from "./water-model.js";
 
 // One row of a day: an entry card, or the day's plain waterings as one line.
 export type TimelineRow =
   | { type: "entry"; event: CareEvent }
-  | { type: "waterings"; events: CareEvent[] };
+  | { type: "waterings"; events: CareEvent[] }
+  // Rain or one irrigation; it belongs to several plants.
+  | { type: "water"; day: WaterDay };
 
 export interface TimelineDay {
   // YYYY-MM-DD, the date the entries were recorded on.
@@ -43,15 +46,18 @@ export function isPlainWatering(event: CareEvent): boolean {
 // by page says itself whether it folds: a later page must not fold the rows
 // already on the screen.
 const foldsWaterings = (events: readonly CareEvent[]): boolean => new Set(events.map(event => event.kind)).size > 1;
-export function groupTimeline(events: readonly CareEvent[], fold = foldsWaterings(events)): TimelineMonth[] {
+export function groupTimeline(events: readonly CareEvent[], fold = foldsWaterings(events), water: readonly WaterDay[] = []): TimelineMonth[] {
   const months = new Map<string, Map<string, CareEvent[]>>();
-  for (const event of byDay(events)) {
-    const date = event.local_date;
+  const wet = new Map<string, WaterDay[]>();
+  for (const day of water) wet.set(day.date, [...wet.get(day.date) ?? [], day]);
+  const dates = [...new Set([...events.map(event => event.local_date), ...wet.keys()])].sort().reverse();
+  const byDate = new Map<string, CareEvent[]>(dates.map(date => [date, []]));
+  for (const event of events) byDate.get(event.local_date)!.push(event);
+  for (const [date, list] of byDate) {
     const month = date.slice(0, 7);
     let days = months.get(month);
     if (!days) { days = new Map(); months.set(month, days); }
-    const list = days.get(date);
-    if (list) list.push(event); else days.set(date, [event]);
+    days.set(date, list);
   }
   return [...months].map(([month, days]) => {
     const out: (TimelineDay | TimelineRun)[] = [];
@@ -60,8 +66,10 @@ export function groupTimeline(events: readonly CareEvent[], fold = foldsWatering
       const rows: TimelineRow[] = [];
       if (plain.length) rows.push({ type: "waterings", events: plain });
       for (const event of items) if (!plain.includes(event)) rows.push({ type: "entry", event });
+      const water = wet.get(date) ?? [];
+      for (const day of water) rows.push({ type: "water", day });
       const day: TimelineDay = { date, rows };
-      const only = plain.length === items.length;
+      const only = plain.length === items.length && !water.length;
       const previous = out.at(-1);
       if (fold && only && previous && isRun(previous)) previous.run.push(day);
       else out.push(fold && only ? { run: [day] } : day);
@@ -78,7 +86,7 @@ export function byDay(events: readonly CareEvent[]): CareEvent[] {
 }
 
 // Entries of a further page added to the ones already loaded, each once.
-export function mergeEntries<T extends CareEvent>(loaded: readonly T[], page: readonly T[]): T[] {
+export function mergeEntries<T extends { id: string }>(loaded: readonly T[], page: readonly T[]): T[] {
   const seen = new Set(loaded.map(event => event.id));
   return [...loaded, ...page.filter(event => !seen.has(event.id) && seen.add(event.id))];
 }
@@ -156,15 +164,18 @@ export interface TimelineFilter {
   hidden: ReadonlySet<CareEvent["kind"]>;
   plainWaterings: boolean;
   photos: boolean;
+  // Rain and irrigation come by themselves and are off at first too.
+  water: ReadonlySet<WaterKind>;
 }
-export const FILTER_AT_FIRST: TimelineFilter = { hidden: new Set(), plainWaterings: false, photos: false };
+export const FILTER_AT_FIRST: TimelineFilter = { hidden: new Set(), plainWaterings: false, photos: false, water: new Set() };
 
 // How far the filter is from how it starts, for the count on its button: the
 // kinds switched off, of those that occur, waterings without photos, and
-// "Only entries with photos", which leaves those out again.
-export function activeFilters(filter: TimelineFilter, available: readonly CareEvent["kind"][]): number {
+// "Only entries with photos", which leaves those out again. Rain and
+// irrigation count when they are switched on.
+export function activeFilters(filter: TimelineFilter, available: readonly CareEvent["kind"][], water: readonly WaterKind[] = []): number {
   const waterings = filter.plainWaterings && !filter.photos && !filter.hidden.has("watering") && available.includes("watering");
-  return available.filter(kind => filter.hidden.has(kind)).length + (waterings ? 1 : 0) + (filter.photos ? 1 : 0);
+  return available.filter(kind => filter.hidden.has(kind)).length + (waterings ? 1 : 0) + (filter.photos ? 1 : water.filter(kind => filter.water.has(kind)).length);
 }
 
 // "Aloe 2×, Fern" for the plain waterings of several plants, in the order
@@ -184,15 +195,12 @@ export interface TimelineParts {
   small: (TimelineDay | TimelineRun)[];
 }
 
-export function timelineParts(events: readonly CareEvent[], by: "month" | "year" = "month", fold = foldsWaterings(events)): TimelineParts[] {
+export function timelineParts(events: readonly CareEvent[], by: "month" | "year" = "month", fold = foldsWaterings(events), water: readonly WaterDay[] = []): TimelineParts[] {
   const periodOf = (date: string) => date.slice(0, by === "year" ? 4 : 7);
   const parts = new Map<string, TimelineParts>();
-  for (const event of byDay(events)) {
-    const period = periodOf(event.local_date);
-    let part = parts.get(period);
-    if (!part) { part = { period, photos: [], small: [] }; parts.set(period, part); }
-    if (event.photos?.length) part.photos.push(event);
-  }
-  for (const { month, days } of groupTimeline(events.filter(event => !event.photos?.length), fold)) parts.get(periodOf(month))!.small.push(...days);
+  const periods = new Set([...events.map(event => event.local_date), ...water.map(day => day.date)].sort().reverse().map(periodOf));
+  for (const period of periods) parts.set(period, { period, photos: [], small: [] });
+  for (const event of byDay(events)) if (event.photos?.length) parts.get(periodOf(event.local_date))!.photos.push(event);
+  for (const { month, days } of groupTimeline(events.filter(event => !event.photos?.length), fold, water)) parts.get(periodOf(month))!.small.push(...days);
   return [...parts.values()];
 }

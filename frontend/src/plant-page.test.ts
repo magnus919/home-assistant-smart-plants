@@ -140,8 +140,8 @@ describe("plant page", () => {
     await click(el, "Notes");
     expect(tabPanel(el).querySelectorAll("ul.list li")).toHaveLength(1);
     expect(button(root(el), "Notes").getAttribute("aria-pressed")).toBe("true");
-    await click(el, "Pruning");
-    expect(tabPanel(el).textContent).toContain("No entries.");
+    // Only the kinds this plant has.
+    expect([...root(el).querySelectorAll(".fchip")].map(chip => chip.textContent?.trim())).toEqual(["All", "Watering", "Notes"]);
     expect(root(el).querySelector("#care-form")).toBeNull();
     await click(el, "Log care");
     expect(root(el).querySelector("#care-form select")).not.toBeNull();

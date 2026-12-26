@@ -62,12 +62,15 @@ valid value.
 - *Last care* shows the time of the most recent care entry other than a note.
   Every source counts, including sensor-detected watering, the *Watered* button in
   the panel or dashboard card, the button entity and the `smart_plants.log_care` action.
+  Rain and irrigation runs don't count, so *Last watered* can be later than *Last care*.
   The sensor never copies notes or photos from care entries.
   The `care_type` attribute gives the entry kind and `event_id` identifies the entry.
   Edits and deletions update the sensor. With no qualifying entry the state is unknown.
   Polling can miss intermediate entries. Use the care timeline for the full history.
 - *Last watered* is the time of the last logged watering, the same as the `last_watered`
-  attribute of *Needs water*. It's unknown before the first watering.
+  attribute of *Needs water*. It's unknown before the first watering. With an
+  [irrigation](care.md#irrigation), it is the start of the latest run when that is later, and the
+  attribute `watered_by` is `irrigation`.
 - On *Health score*, `configured` lists the readings with sensors (never battery),
   `contributors` the readings in the current score, `confidence` their share from 0 to 1, and
   `confidence_label` is `high` (all), `medium` (at least half), `low` (fewer than half) or
@@ -79,9 +82,9 @@ These binary sensors have the *problem* device class. On means there is a proble
 
 | Entity | Created | Attributes |
 | --- | --- | --- |
-| Needs water | Always | `last_watered` |
-| Too wet | Always | |
-| Sensor stale | Always | `sources`, `input_problems`, `photo_id` |
+| Needs water | Always | `last_watered`, `last_watered_by`, `resting_until` |
+| Too wet | Always | `resting_until` |
+| Sensor stale | Always | `sources`, `input_problems`, `stress_problems`, `water_presence`, `photo_id` |
 | Temperature stress | First temperature sensor | `reason`, `confidence`, `cold_threshold_celsius`, `cold_clear_celsius`, `hot_threshold_celsius`, `hot_clear_celsius` |
 | Humidity stress | First humidity sensor | `reason`, `confidence`, `dry_threshold_percent`, `dry_clear_percent`, `damp_threshold_percent`, `damp_clear_percent` |
 | Low light | First illuminance sensor | `reason`, `confidence`, `sample_count`, `target_lux`, `clear_lux` |
@@ -97,15 +100,22 @@ area, but Home Assistant skips diagnostic entities when an action or a state tri
 device or area, so pick the entity itself there. Every binary sensor of a plant, including the care
 task ones, also has `snoozed` and `snoozed_until` (see [Snoozed plants](#snoozed-plants)).
 
-- `last_watered`: the last logged watering as an ISO timestamp, or `null`.
+- `last_watered`: the last logged watering as an ISO timestamp, or `null`. With an
+  [irrigation](care.md#irrigation), the start of the latest run when that is later;
+  `last_watered_by` is then `irrigation`.
+- `resting_until`: until when the sensor stays off because the soil just got wet. Only there
+  while that lasts, and not recorded in history.
 - `sources`: how many soil moisture sensors the plant has. It tells a plant without a moisture
   sensor from one whose sensor stopped.
 - `input_problems`: the other sensors that make the plant show *No recent data*, by reading,
   for example `{"temperature": "stale"}`. Values are `stale`, `unavailable` and
   `no_main_sensor`. Battery and light at night never appear.
-- `stress_problems`: the other readings whose problem sensor is on, by reading, for example
+- `water_presence` is `wet` or `dry` when a contact reports a usable value. Otherwise the
+  attribute is absent. The dashboard card reads it here without a separate entity.
+- `stress_problems` lists the readings outside their targets, for example
   `{"temperature": "too_cold"}`. Values are `too_cold`, `too_hot`, `too_dry`, `too_humid`,
-  `low_light`, `low_conductivity`, `high_conductivity`, `high_co2`, `battery_low`, and `stress`
+  `low_light`, `low_conductivity`, `high_conductivity`, `high_co2`, `battery_low`,
+  `unexpected_wet`, `unexpected_dry`, and `stress`
   for a problem without a direction. It lists a reading also while its problem sensor is
   disabled, so the dashboard card shows the same status as the panel.
 - `photo_id`: the ID of the plant's photo, or `null`. Not recorded in history.

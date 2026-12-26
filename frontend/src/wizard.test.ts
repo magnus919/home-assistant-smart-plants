@@ -15,10 +15,12 @@ const entities: HAEntity[] = [
   registry(3, "sensor.mock_garden_humidity", { area_id: "garden" }),
   registry(4, "sensor.mock_kitchen_humidity", { area_id: "kitchen" }),
   registry(5, "sensor.aloe_soil_moisture", { platform: "smart_plants", area_id: "kitchen" }),
+  registry(7, "binary_sensor.mock_leak", { area_id: "kitchen" }),
   registry(6, "sensor.mock_kitchen_soil_temperature", { area_id: "kitchen" }),
 ];
 const devices: HADevice[] = [{ id: "kitchen-climate", area_id: "kitchen", identifiers: [["mock", "climate"]] }];
 const states: Record<string, HAState> = Object.fromEntries([
+  reading("binary_sensor.mock_leak", "off", "Sink leak", "moisture", ""),
   reading("sensor.mock_soil", "44", "Rubber Plant Moisture", "moisture", "%"),
   reading("sensor.mock_spare_soil", "12", "Spare Moisture Probe", "moisture", "%"),
   reading("sensor.mock_kitchen_temperature", "21.5", "Kitchen Temperature", "temperature", "°C"),
@@ -118,6 +120,15 @@ describe("three-step creation wizard", () => {
     expect(h.calls.some(c => String(c.type).startsWith("smart_plants/roles/"))).toBe(false);
   });
 
+  it("only offers a nearby leak contact through manual tray assignment", async () => {
+    const el = await mount(harness([]).hass);
+    await fill(el, "Plant name", "Sundew"); await fill(el, "Area", "kitchen"); await click(el, "Next");
+    expect(text(el)).not.toContain("Sink leak");
+    await click(el, "Add another sensor"); await click(el, "Water tray");
+    await fill(el, "Water tray sensor", "binary_sensor.mock_leak");
+    expect(text(el)).toContain("Water tray · now Tray dry");
+  });
+
   it("shows suggested air and soil sensors in Fahrenheit", async () => {
     const el = await mount({ ...harness([]).hass, config: { unit_system: { temperature: "°F" } } });
     await fill(el, "Plant name", "Fern"); await fill(el, "Area", "kitchen"); await click(el, "Next");
@@ -147,9 +158,24 @@ describe("three-step creation wizard", () => {
     expect(field(root(el), "Soil moisture sensor").querySelector("optgroup")?.getAttribute("label")).toBe("In Kitchen");
   });
 
+  it("asks whether rain reaches the plant only on a balcony or outdoors", async () => {
+    const h = harness([]); const el = await mount(h.hass);
+    const rain = () => root(el).querySelector<HTMLSelectElement>("#rain");
+    const chosen = () => rain()?.querySelector("option[selected]")?.getAttribute("value");
+    expect([...field(root(el), "Placement").querySelectorAll("option")].map(o => o.textContent)).toEqual(["Not specified", "Indoors", "Greenhouse", "Shed or garage", "Balcony or patio", "Outdoors", "Winter quarters"]);
+    for (const mode of ["", "indoor", "greenhouse", "shed", "dormant_storage"]) { await fill(el, "Placement", mode); expect(rain()).toBeNull(); }
+    await fill(el, "Placement", "balcony"); expect(chosen()).toBe("");
+    await fill(el, "Does rain reach it?", "covered"); expect(chosen()).toBe("covered");
+    // Another placement starts the question over.
+    await fill(el, "Placement", "outdoor"); expect(chosen()).toBe("open");
+    await fill(el, "Does rain reach it?", "covered");
+    await fill(el, "Plant name", "Fern"); await click(el, "Next"); await click(el, "Skip for now"); await click(el, "Create plant");
+    expect(h.calls.find(c => c.type === "smart_plants/wizard/create")).toMatchObject({ placement: { mode: "outdoor", exposure: null, rain_exposure: "none", container: null } });
+  });
+
   it("keeps every choice when going back and focuses the step heading", async () => {
     const el = await mount(harness([]).hass);
-    await fill(el, "Plant name", "Fern"); await fill(el, "Area", "kitchen"); await fill(el, "Placement", "balcony"); await choosePhoto(el, pngFile());
+    await fill(el, "Plant name", "Fern"); await fill(el, "Area", "kitchen"); await fill(el, "Placement", "balcony"); await fill(el, "Does rain reach it?", "open"); await choosePhoto(el, pngFile());
     await click(el, "Next"); expect(root(el).activeElement?.tagName).toBe("H2");
     await fill(el, "Soil moisture sensor", "sensor.mock_soil"); await click(el, "Next");
     await open(el, "species"); await fill(el, "Ideal", "40"); await fill(el, "Scientific name", "Nephrolepis exaltata");
@@ -162,6 +188,7 @@ describe("three-step creation wizard", () => {
     // happy-dom doesn't apply a `selected` attribute set after the option is
     // inserted, which browsers do, so check the attribute the panel renders.
     expect(field(root(el), "Placement").querySelector("option[selected]")?.getAttribute("value")).toBe("balcony");
+    expect(field(root(el), "Does rain reach it?").querySelector("option[selected]")?.getAttribute("value")).toBe("open");
     expect(text(el)).toContain("image.png");
     await click(el, "Next"); await click(el, "Next");
     expect(text(el)).toContain("Kitchen · with photo");
