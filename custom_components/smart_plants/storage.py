@@ -41,12 +41,14 @@ from .models import (
     InventorySnapshot,
     MoistureConfig,
     PendingOperation,
+    PlantPlacement,
     PlantRecord,
     SoilTemperatureConfig,
     TemperatureConfig,
     Tombstone,
     _is_pure_int,
     check_care_photo_invariants,
+    rain_reach,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,6 +82,11 @@ _MINOR_DETECTED_WATERING: Final = 21
 _MINOR_WINTER_THRESHOLDS: Final = 22
 _MINOR_CARE_PHOTOS: Final = 23
 _MINOR_WATER_PRESENCE: Final = 24
+_MINOR_RAIN_REACH: Final = 25
+
+# Where a plant that follows its placement logged waterings from its soil
+# moisture sensor before minor 25.
+_DETECTION_PLACEMENTS_BEFORE_RAIN_REACH: Final = frozenset({"indoor", "greenhouse"})
 
 # The staleness window every reading was stored with by default before minor
 # 19. It was always written out, so it cannot be told apart from a value a user
@@ -785,6 +792,9 @@ class _SmartPlantsHAStore(Store[dict[str, Any]]):
                         "Unexpected legacy water presence role"
                     )
 
+        if old_major_version == 1 and old_minor_version < _MINOR_RAIN_REACH:
+            _keep_watering_detection_off(data)
+
         # Home Assistant writes the result back right after this returns.
         # Check it first, so storage that fails to migrate never replaces
         # the backup of the last inventory that converted cleanly.
@@ -793,6 +803,56 @@ class _SmartPlantsHAStore(Store[dict[str, Any]]):
             old_major_version, old_minor_version, original_data
         )
         return data
+
+
+def _keep_watering_detection_off(data: dict[str, Any]) -> None:
+    """
+    Turn detection off where following the placement would now turn it on.
+
+    From minor 25 on, a plant that follows its placement logs waterings
+    wherever rain can't reach it, not only indoors and in a greenhouse.
+    Detection writes to the care history by itself, so it never starts for a
+    plant that existed before: a plant it was off for gets its own "off".
+    Every other plant, and every stored placement, stays as it is.
+
+    A changed plant gets a new revision, like after any other change. A panel
+    that was open during the update then reads the plant again instead of
+    saving "follow the placement" back. A pending operation that waits for the
+    plant's revision moves along with it.
+    """
+    changed: dict[str, int] = {}
+    archived = data.get("archived_plants")
+    for record in [*data["plants"], *(archived if isinstance(archived, list) else [])]:
+        if (
+            not isinstance(record, dict)
+            or record.get("watering_detection") is not None
+            or record.get("placement") is None
+        ):
+            continue
+        try:
+            placement = PlantPlacement.from_storage(record["placement"])
+        except ValueError:
+            continue  # The check of the migrated inventory reports it.
+        if (
+            placement.mode in _DETECTION_PLACEMENTS_BEFORE_RAIN_REACH
+            or rain_reach(placement) != "covered"
+        ):
+            continue
+        record["watering_detection"] = False
+        if _is_pure_int(record.get("revision")) and isinstance(record.get("id"), str):
+            changed[record["id"]] = record["revision"]
+            record["revision"] += 1
+    operations = data.get("pending_operations")
+    for operation in operations if isinstance(operations, list) else ():
+        if not isinstance(operation, dict):
+            continue
+        plant_id = operation.get("plant_id")
+        if (
+            isinstance(plant_id, str)
+            and plant_id in changed
+            and operation.get("expected_revision") == changed[plant_id]
+        ):
+            operation["expected_revision"] += 1
 
 
 def _is_valid_minor_six_manual_species(value: object) -> bool:

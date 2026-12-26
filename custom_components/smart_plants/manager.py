@@ -152,7 +152,10 @@ from .storage import (
     SmartPlantsStore,
     _utcnow_iso,
 )
-from .watering_detector import DETECTION_QUIET
+from .water_effect import is_untouched_detection
+from .water_history import WaterDay
+from .water_tracker import WaterTracker
+from .watering_detector import DETECTION_QUIET, watered_near
 from .winter import (
     effective_thresholds,
     winter_config,
@@ -392,6 +395,8 @@ class SmartPlantsManager:
         self._reconciler = reconciler
         # Feeds reading care tasks from their sensors; created on load.
         self._reading_tracker: ReadingTracker | None = None
+        # Reads the rain sensor and irrigation, if there are any; created on load.
+        self._water: WaterTracker | None = None
         # ThumbHash placeholders of the stored photos, and the background
         # pass that fills in missing ones and drops unused ones after setup.
         self._photo_meta = PhotoMetaStore(hass)
@@ -531,6 +536,13 @@ class SmartPlantsManager:
         """Return the reading care task tracker while the manager is loaded."""
         return self._reading_tracker
 
+    @property
+    def water(self) -> WaterTracker:
+        """Return the rain and irrigation of a loaded manager."""
+        if self._water is None:
+            raise SmartPlantsManagerUnavailableError("manager is not loaded")
+        return self._water
+
     # --- Event subscription ----------------------------------------------
 
     def subscribe(self, callback: EventCallback) -> Unsubscribe:
@@ -657,6 +669,14 @@ class SmartPlantsManager:
                 _LOGGER.exception(
                     "Smart Plants failed to update reading tasks for %s", event.kind
                 )
+        if self._water is not None:
+            try:
+                await self._water.async_handle_event(event)
+            except Exception:
+                _LOGGER.exception(
+                    "Smart Plants failed to update rain and irrigation for %s",
+                    event.kind,
+                )
         token = _ACTIVE_DELIVERY.set(delivery)
         try:
             await self._async_notify_subscribers(event)
@@ -758,6 +778,8 @@ class SmartPlantsManager:
             self._reading_tracker = tracker
             await tracker.async_load()
             tracker.start()
+            self._water = WaterTracker(self._hass, self)
+            await self._water.async_setup()
             self._sync_snooze_timers()
             self._sync_winter_check()
             self._loaded = True
@@ -767,6 +789,7 @@ class SmartPlantsManager:
             if self._unsub_registry is not None:
                 self._unsub_registry()
                 self._unsub_registry = None
+            await self._async_close_water()
             if self._reading_tracker is not None:
                 await self._reading_tracker.async_close()
                 self._reading_tracker = None
@@ -1033,6 +1056,15 @@ class SmartPlantsManager:
                 if role not in changed:
                     controller.refresh()
 
+    async def _async_close_water(self) -> None:
+        if self._water is None:
+            return
+        try:
+            await self._water.async_close()
+        except Exception:
+            _LOGGER.exception("Smart Plants could not save rain and irrigation")
+        self._water = None
+
     async def async_unload(self) -> None:
         # Close admission before waiting so queued mutations cannot overtake
         # unload and write through a stale manager reference.
@@ -1083,6 +1115,7 @@ class SmartPlantsManager:
             except Exception:
                 _LOGGER.exception("Smart Plants reading task tracker close failed")
             self._reading_tracker = None
+        await self._async_close_water()
         try:
             self._close_all_controllers()
         except Exception:
@@ -1139,15 +1172,31 @@ class SmartPlantsManager:
 
     async def _async_log_detected_watering(self, plant_id: str, when: datetime) -> None:
         try:
-            await self.async_add_watering(
-                plant_id,
-                expected_revision=None,
-                # Local time in whole seconds, like every other entry, so the
-                # watering's local date is the day it happened.
-                occurred_at=dt_util.as_local(when).replace(microsecond=0).isoformat(),
-                note=None,
-                provenance="sensor",
-            )
+            self._raise_if_unavailable()
+            async with self._mutation_lock:
+                self._raise_if_unavailable()
+                current = self._require_plant(plant_id)
+                # Someone may have logged the same watering by hand since the
+                # reading arrived; that entry wins.
+                logged = watered_near(current.care_events, when)
+                if not logged:
+                    updated, _event = _with_care_event(
+                        current,
+                        kind="watering",
+                        # Local time in whole seconds, like every other entry,
+                        # so the watering's local date is the day it happened.
+                        occurred_at=dt_util.as_local(when)
+                        .replace(microsecond=0)
+                        .isoformat(),
+                        payload={"note": None},
+                        provenance="sensor",
+                        task_id=None,
+                    )
+                    change = await self._async_publish_plant_change(current, updated)
+            if logged:
+                self._discard_detected_watering(plant_id)
+                return
+            await self._dispatch_event(change)
         except Exception as err:  # noqa: BLE001
             # A detected watering is a convenience; failing to save it, for
             # example while the storage is full, must not disturb the sensor.
@@ -1157,12 +1206,66 @@ class SmartPlantsManager:
             if self._closing:
                 return
             # Without the logged watering there is no grace either.
-            controller = self.get_moisture_controller(plant_id)
-            discard = getattr(controller, "discard_detected_watering", None)
-            if callable(discard):
-                discard()
+            self._discard_detected_watering(plant_id)
         else:
             _LOGGER.debug("Logged a watering detected for plant %s", plant_id)
+
+    @callback
+    def take_back_detected_waterings(
+        self, plant_id: str, event_ids: Collection[str]
+    ) -> None:
+        """Remove detected waterings that turned out to be rain or irrigation."""
+        if self._closing or self._unavailable:
+            return
+        task = self._hass.async_create_task(
+            self._async_take_back_detected_waterings(plant_id, frozenset(event_ids)),
+            eager_start=False,
+        )
+        self._detected_watering_tasks.add(task)
+        task.add_done_callback(self._detected_watering_tasks.discard)
+
+    async def _async_take_back_detected_waterings(
+        self, plant_id: str, event_ids: frozenset[str]
+    ) -> None:
+        try:
+            self._raise_if_unavailable()
+            async with self._mutation_lock:
+                self._raise_if_unavailable()
+                current = self._require_plant(plant_id)
+                # An entry that got a note or a photo meanwhile stays.
+                removed = tuple(
+                    event
+                    for event in current.care_events
+                    if event.id in event_ids and is_untouched_detection(event)
+                )
+                if not removed:
+                    return
+                events = tuple(
+                    event for event in current.care_events if event not in removed
+                )
+                updated = current.with_next_revision(
+                    care_events=events,
+                    care_tasks=_recompute_last_done(
+                        current.care_tasks, events, removed
+                    ),
+                )
+                change = await self._async_publish_plant_change(current, updated)
+            await self._dispatch_event(change)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning(
+                "Could not take back a watering of plant %s that was rain or "
+                "irrigation: %s",
+                plant_id,
+                err,
+            )
+
+    @callback
+    def _discard_detected_watering(self, plant_id: str) -> None:
+        """End the grace of a detected watering that isn't logged."""
+        controller = self.get_moisture_controller(plant_id)
+        discard = getattr(controller, "discard_detected_watering", None)
+        if callable(discard):
+            discard()
 
     @callback
     def _create_registry_task(self, event: Any) -> None:
@@ -1207,6 +1310,13 @@ class SmartPlantsManager:
                 await self._dispatch_event(plant_event)
         except Exception:
             _LOGGER.exception("Smart Plants failed to process entity registry event")
+        if self._water is not None:
+            try:
+                await self._water.async_handle_registry_change()
+            except Exception:
+                _LOGGER.exception(
+                    "Smart Plants failed to follow its rain sensor and irrigation"
+                )
         for subscriber in list(self._registry_subscribers):
             try:
                 subscriber()
@@ -1347,6 +1457,7 @@ class SmartPlantsManager:
         kinds: Collection[str] | None = None,
         with_photos: bool = False,
         photo_kinds: Collection[str] = (),
+        water: Collection[str] = (),
         limit: int = 50,
         after: tuple[datetime, str] | None = None,
     ) -> dict[str, Any]:
@@ -1358,9 +1469,11 @@ class SmartPlantsManager:
         a parsed ``timeline_cursor``: the page starts right after that
         position, so entries added since the previous page do not shift it.
         Of the kinds in ``photo_kinds`` only entries with a photo are listed.
-        ``facets`` (the kinds present and whether any entry has photos, in
-        the plant scope, regardless of the filters) comes with the first page
-        only.
+        ``water`` adds days of rain or irrigation, one entry for all plants
+        together, in the same order and counted by the same limit.
+        ``facets`` (the kinds present, those of water too, and whether any
+        entry has photos, in the plant scope, regardless of the filters) comes
+        with the first page only.
         """
         self._raise_if_unavailable()
         records: list[tuple[PlantRecord | ArchivedPlant, bool]]
@@ -1374,7 +1487,7 @@ class SmartPlantsManager:
             records = [(record, isinstance(record, ArchivedPlant))]
         present: set[str] = set()
         any_photos = False
-        matches: list[tuple[datetime, CareEvent, str, bool]] = []
+        matches: list[tuple[datetime, str, CareEvent | WaterDay, str, bool]] = []
         for record, retired in records:
             for event in record.care_events:
                 present.add(event.kind)
@@ -1388,19 +1501,28 @@ class SmartPlantsManager:
                     instant > after[0] or (instant == after[0] and event.id <= after[1])
                 ):
                     continue
-                matches.append((instant, event, record.id, retired))
-        matches.sort(key=lambda match: match[1].id)
+                matches.append((instant, event.id, event, record.id, retired))
+        # One more shows that there is another page.
+        days = self.water.days(plant_id, water, after=after, limit=limit + 1)
+        matches.extend((day.at, day.id, day, "", False) for day in days)
+        matches.sort(key=lambda match: match[1])
         matches.sort(key=lambda match: match[0], reverse=True)
         page = matches[:limit]
-        events = [match[1] for match in page]
+        events = [match[2] for match in page if isinstance(match[2], CareEvent)]
         result: dict[str, Any] = {
             "events": [
                 {**event.as_storage(), "plant_id": owner, "retired": retired}
-                for _instant, event, owner, retired in page
+                for _instant, _id, event, owner, retired in page
+                if isinstance(event, CareEvent)
+            ],
+            "water": [
+                match[2].as_view() for match in page if isinstance(match[2], WaterDay)
             ],
             "care_photos": self.care_photos_for(events),
             "next_cursor": (
-                timeline_cursor(events[-1]) if len(matches) > limit else None
+                timeline_cursor(page[-1][0], page[-1][1])
+                if len(matches) > limit
+                else None
             ),
             "facets": None,
         }
@@ -1408,6 +1530,7 @@ class SmartPlantsManager:
             result["facets"] = {
                 "kinds": [kind for kind in CARE_EVENT_KINDS if kind in present],
                 "has_photos": any_photos,
+                "water": self.water.kinds_seen(plant_id),
             }
         return result
 
@@ -1450,8 +1573,14 @@ class SmartPlantsManager:
         payload: Mapping[str, Any],
         provenance: str = "manual",
         task_id: str | None = None,
+        replace_detected: bool = True,
     ) -> tuple[PlantRecord, CareEvent]:
-        """Validate and durably append any supported care event."""
+        """
+        Validate and durably append any supported care event.
+
+        ``replace_detected``: a watering takes the place of a detected one within
+        a few hours. Not for one that is known to be another watering.
+        """
         return await self._async_append_care_event(
             plant_id,
             expected_revision=expected_revision,
@@ -1460,6 +1589,7 @@ class SmartPlantsManager:
             payload=payload,
             provenance=provenance,
             task_id=task_id,
+            replace_detected=replace_detected,
         )
 
     async def _async_append_care_event(  # noqa: PLR0913
@@ -1472,6 +1602,7 @@ class SmartPlantsManager:
         payload: Mapping[str, Any],
         provenance: str,
         task_id: str | None,
+        replace_detected: bool = True,
     ) -> tuple[PlantRecord, CareEvent]:
         self._raise_if_unavailable()
         async with self._mutation_lock:
@@ -1485,6 +1616,7 @@ class SmartPlantsManager:
                 payload=payload,
                 provenance=provenance,
                 task_id=task_id,
+                replace_detected=replace_detected,
             )
             change = await self._async_publish_plant_change(current, updated)
         await self._dispatch_event(change)
@@ -3389,6 +3521,8 @@ class SmartPlantsManager:
             await self._async_publish(snapshot)
         try:
             await self._async_finish_removal(plant_id, tombstone, image_id)
+            if self._water is not None:
+                await self._water.async_forget_plant(plant_id)
         finally:
             await self._async_remove_plant_care_photos(
                 plant_id, care_photo_ids(record.care_events)
@@ -5114,6 +5248,7 @@ def _with_care_event(  # noqa: PLR0913
     payload: Mapping[str, Any],
     provenance: str,
     task_id: str | None,
+    replace_detected: bool = True,
 ) -> tuple[PlantRecord, CareEvent]:
     """Return the plant with a validated care event appended, and the event."""
     if provenance not in CARE_PROVENANCES:
@@ -5135,7 +5270,7 @@ def _with_care_event(  # noqa: PLR0913
     # button and the log_care action) passes here, so each replaces a
     # detected watering the same way.
     base = current
-    if event.kind == "watering" and event.provenance != "sensor":
+    if replace_detected and event.kind == "watering" and event.provenance != "sensor":
         base, event = _without_detected_watering(current, event)
     updated = base.with_next_revision(**_care_append_changes(base, event))
     return updated, event
@@ -5374,49 +5509,49 @@ def _without_detected_watering(
     current: PlantRecord, event: CareEvent
 ) -> tuple[PlantRecord, CareEvent]:
     """
-    Return the plant without the detected waterings a logged one replaces.
+    Return the plant without the detected watering a logged one replaces.
 
     A watering logged within the detector's quiet time of one Smart Plants
     detected is the same watering, so the logged ``event``, with its time
     and note, takes the detected one's place instead of adding a second.
+    One entry stands for one watering: with two detected waterings in reach,
+    only the one closest in time is replaced, the later one when both are
+    equally close.
     A note the user added to the detected watering moves to ``event`` when
-    that has none of its own; otherwise the note of ``event`` wins. An entry
-    holds one note, so when a second detected watering has one too, that
-    watering stays as it is.
-    The photos of a replaced detected watering move to ``event``, in their
-    order, and the event is returned with them. Photo files and metadata
-    belong to the plant and the photo id, not to the entry, so they stay
-    where they are. A detected watering whose photos no longer fit within
-    ``CARE_PHOTO_MAX_PER_ENTRY`` stays as it is instead of being split.
+    that has none of its own; otherwise the note of ``event`` wins.
+    The photos of the replaced watering move to ``event``, which is returned
+    with them. Photo files and metadata belong to the plant and the photo id,
+    not to the entry, so they stay where they are. A detected watering whose
+    photos no longer fit within ``CARE_PHOTO_MAX_PER_ENTRY`` stays as it is
+    instead of being split.
     """
     when = dt_util.parse_datetime(event.occurred_at)
     if when is None:
         return current, event
-    photos = list(event.photos)
-    moved_note: str | None = None
-    kept: list[CareEvent] = []
-    for existing in current.care_events:
-        if (
-            existing.kind == "watering"
-            and existing.provenance == "sensor"
-            and (detected := dt_util.parse_datetime(existing.occurred_at)) is not None
-            and abs(when - detected) < DETECTION_QUIET
-            # Photos added to a detected watering move to the logged one;
-            # an entry whose photos do not all fit there keeps them.
-            and len(photos) + len(existing.photos) <= CARE_PHOTO_MAX_PER_ENTRY
-            and (event.note or not existing.note or moved_note is None)
-        ):
-            photos.extend(existing.photos)
-            moved_note = moved_note or existing.note
-            continue
-        kept.append(existing)
-    if len(kept) == len(current.care_events):
+    in_reach = [
+        (abs(when - detected), -detected.timestamp(), index)
+        for index, existing in enumerate(current.care_events)
+        if existing.kind == "watering"
+        and existing.provenance == "sensor"
+        and (detected := dt_util.parse_datetime(existing.occurred_at)) is not None
+        and abs(when - detected) < DETECTION_QUIET
+    ]
+    if not in_reach:
         return current, event
-    if moved_note is not None and event.note is None:
-        event = replace(event, payload={**event.payload, "note": moved_note})
-    if len(photos) != len(event.photos):
-        event = _care_event_with_photos(event, tuple(photos))
-    return replace(current, care_events=tuple(kept)), event
+    closest = min(in_reach)[2]
+    replaced = current.care_events[closest]
+    if len(event.photos) + len(replaced.photos) > CARE_PHOTO_MAX_PER_ENTRY:
+        return current, event
+    if event.note is None and replaced.note is not None:
+        event = replace(event, payload={**event.payload, "note": replaced.note})
+    if replaced.photos:
+        event = _care_event_with_photos(event, (*event.photos, *replaced.photos))
+    kept = tuple(
+        existing
+        for index, existing in enumerate(current.care_events)
+        if index != closest
+    )
+    return replace(current, care_events=kept), event
 
 
 def _care_append_changes(current: PlantRecord, event: CareEvent) -> dict[str, Any]:

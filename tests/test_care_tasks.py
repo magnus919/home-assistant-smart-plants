@@ -923,7 +923,7 @@ async def test_minor_eleven_migration_keeps_every_care_event(
             "archived_plants": [],
         },
     }
-    assert STORAGE_MINOR_VERSION == 24
+    assert STORAGE_MINOR_VERSION == 25
     loaded = await SmartPlantsStore(hass).async_load()
     plant = loaded.plants["p"]
     assert plant.care_tasks == ()

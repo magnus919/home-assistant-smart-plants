@@ -4,7 +4,7 @@
 
 - [Installation](installation.md): install, options, updates, backup and removal
 - [Getting started](getting-started.md): the panel, your first plant, sensors and thresholds
-- [Care](care.md): care log, detected waterings, care reminders and rest periods
+- [Care](care.md): care log, rain, irrigation, detected waterings, care reminders and rest periods
 - [Notifications](notifications.md): ready-made notifications from the panel
 - [Use an AI assistant](ai-assistants.md): let an assistant write plant notifications
 - [Dashboard card](dashboard-card.md): a plant on any dashboard

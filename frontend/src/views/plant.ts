@@ -9,6 +9,7 @@ import { ROLE_META, formatRange, formatValue, readingLabel, relativeTime } from 
 import type { ReadingRole } from "../status.js";
 import type { CareEvent, HAState } from "../types.js";
 import { chartRowStyles, shownGroups } from "../components/sp-history-chart.js";
+import { restsAfterRain } from "../watering-rest.js";
 import { winterRangeText } from "../winter.js";
 import { SHEET_MEDIA } from "../components/sp-care-sheet.js";
 import { HISTORY_RANGES, RANGE_SPECS, chartBand, dryingEstimate, dryingText, historySummary, withLiveValue } from "../history-model.js";
@@ -111,7 +112,7 @@ function readingValue(l: Localizer, reading: RoleReading): string {
 // statement when there is nothing to report.
 export function headerReason(l: Localizer, overview: PlantOverview, now?: number, rest: string | null = null): string {
   if (overview.status === "paused") return l.t("detail.reason_paused");
-  if (overview.status === "healthy" || !overview.problems.length) return rest ? l.t("watering_rest.reason", { when: rest }) : l.t("detail.reason_healthy");
+  if (overview.status === "healthy" || !overview.problems.length) return rest ? l.t(restsAfterRain(overview) ? "watering_rest.reason_rain" : "watering_rest.reason", { when: rest }) : l.t("detail.reason_healthy");
   return overview.problems.map(problem => problemReason(l, overview, problem, now)).join(" · ");
 }
 
@@ -471,10 +472,16 @@ export const plantStyles = css`
   .setrow + .setrow { border-top: 1px solid var(--divider-color, #e0e0e0); }
   .setrow-h { font-size: 15px; }
   .setrow-d { font-size: 13px; color: var(--sp-text-secondary); overflow-wrap: anywhere; hyphens: auto; }
+  /* A text button's label ends where a select or switch does; its padding hangs out. */
+  .pd .setrow > .btn.text, .setrow > .row { margin-inline-end: -14px; max-width: calc(100% + 14px); }
+  .setrow > select { width: auto; max-width: 210px; }
+  .setrow > label.setrow-h, .setrow label.setrow-h { display: block; margin: 0; }
+  .pd .setrow .linkbtn { display: block; margin: 0; padding: 4px 0; min-height: 24px; border: 0; background: none; color: color-mix(in srgb, var(--sp-primary) 60%, var(--sp-text)); font: inherit; font-size: 13px; font-weight: 500; text-align: start; cursor: pointer; }
   .setrow-editor { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .setrow-editor label { margin: 4px 0; }
   /* After the button rules, which reset margins: header actions stay at the end when they wrap. */
   .pd .card-h > :not(h2, h3) { margin-inline-start: auto; }
+  .pd .targets-actions > .btn.text { margin-inline-start: -14px; }
   .setrow-editor .actions, .card-b .actions { margin-top: 4px; }
   .thr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .thr label { margin: 0; }
@@ -559,6 +566,7 @@ export const plantStyles = css`
   .pd .seg button { min-height: 32px; height: auto; margin: 0; padding: 4px 12px; border: 0; border-radius: 0; background: transparent; font: inherit; font-size: 13px; color: var(--sp-text-secondary); cursor: pointer; white-space: nowrap; }
   .pd .seg button + button { border-inline-start: 1px solid var(--divider-color, #bdbdbd); }
   .pd .seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--sp-primary) 14%, transparent); color: color-mix(in srgb, var(--sp-primary) 60%, var(--sp-text)); font-weight: 500; }
+  .pd .placement-card .seg button { min-height: 40px; }
   .pd .seg button:focus-visible { outline: 2px solid var(--sp-primary); outline-offset: -2px; }
   .history-message { min-height: 120px; display: grid; place-items: center; text-align: center; }
   /* The placeholder takes the chart's height: the plot, its readout row and the legend. */
@@ -597,7 +605,12 @@ export const plantStyles = css`
     .kr:nth-child(n+3) { border-top: 1px solid var(--divider-color, #e0e0e0); }
     .cols { grid-template-columns: minmax(0, 1fr); }
     .setrow { grid-template-columns: minmax(0, 1fr); }
-    .setrow > .btn, .setrow > .row { justify-self: start; margin-inline-start: -12px; }
+    .setrow > .btn, .setrow > .row { justify-self: start; }
+    /* Below its text, a text button's label lines up with it; the padding hangs out. */
+    .pd .setrow > .btn.text, .setrow > .row { margin-inline: -14px 0; }
+    .setrow:has(> .switch) { grid-template-columns: minmax(0, 1fr) auto; }
+    .setrow > select { width: 100%; max-width: none; }
+    .pd .placement-card .seg button { flex: 1; }
     .thr { grid-template-columns: minmax(0, 1fr); }
     .li { padding: 10px 12px; gap: 10px; }
     .pd .rel-group { padding-inline: 12px; }

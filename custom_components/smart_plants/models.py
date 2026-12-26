@@ -50,12 +50,40 @@ SPECIES_COMMON_NAMES_MAX_COUNT: Final = 5
 SPECIES_COMMON_NAME_MAX_LEN: Final = 100
 COLLECTION_MAX_COUNT: Final = 1_000
 PLANT_TAG_MAX_COUNT: Final = 32
-# Placements where rain can't reach the pot, so a sudden rise of the soil
-# moisture is a watering. A plant follows this unless it has its own choice.
-WATERING_DETECTION_PLACEMENTS: Final = frozenset({"indoor", "greenhouse"})
+# The placement values the panel writes. Storage accepts any short text, so a
+# plant that holds something else still loads; see ``rain_reach``.
+PLACEMENT_MODES: Final = frozenset(
+    {
+        "indoor",
+        "greenhouse",
+        "shed",
+        "balcony",
+        "outdoor",
+        "covered_outdoor",
+        "dormant_storage",
+    }
+)
+PLACEMENT_EXPOSURES: Final = frozenset({"full_sun", "partial_sun", "shade"})
+PLACEMENT_RAIN_EXPOSURES: Final = frozenset({"none", "partial", "full"})
+# Placements under a roof, where rain never reaches the plant.
+_SHELTERED_PLACEMENTS: Final = frozenset(
+    {"indoor", "greenhouse", "shed", "dormant_storage"}
+)
 SENSOR_SOURCE_MAX_COUNT: Final = 32
 
 PlantLifecycleState = Literal["active", "disabled"]
+RainReach = Literal["open", "covered", "unknown"]
+# Placements that can have a roof or not, with what holds while nobody has
+# said so, and what a stored rain exposure says. "partial" says neither.
+_RAIN_REACH_UNANSWERED: Final[dict[str, RainReach]] = {
+    "outdoor": "open",
+    "covered_outdoor": "covered",
+    "balcony": "unknown",
+}
+_RAIN_REACH_ANSWERS: Final[dict[str | None, RainReach]] = {
+    "full": "open",
+    "none": "covered",
+}
 
 MoistureAggregation = Literal["primary", "average", "min", "max"]
 TemperatureAggregation = Literal["primary", "average", "min", "max"]
@@ -602,6 +630,23 @@ class PlantPlacement:
             "rain_exposure": self.rain_exposure,
             "container": self.container,
         }
+
+
+def rain_reach(placement: PlantPlacement | None) -> RainReach:
+    """
+    Return whether rain reaches a plant, from its stored placement.
+
+    This is the only place that reads the stored values for it; the panel's
+    ``rainReach`` in ``frontend/src/model.ts`` gives the same answers.
+    """
+    if placement is None:
+        return "unknown"
+    if placement.mode in _SHELTERED_PLACEMENTS:
+        return "covered"
+    unanswered = _RAIN_REACH_UNANSWERED.get(placement.mode)
+    if unanswered is None:
+        return "unknown"
+    return _RAIN_REACH_ANSWERS.get(placement.rain_exposure, unanswered)
 
 
 @dataclass(frozen=True, slots=True)
@@ -3424,15 +3469,12 @@ class PlantRecord:
         Return whether a sudden rise of the soil moisture logs a watering.
 
         Without a choice for the plant it follows the placement: on where
-        rain can't reach the pot, off outdoors and without a placement,
-        where rain raises the soil moisture just the same.
+        rain can't reach it, off where rain does or might, because rain
+        raises the soil moisture just the same.
         """
         if self.watering_detection is not None:
             return self.watering_detection
-        return (
-            self.placement is not None
-            and self.placement.mode in WATERING_DETECTION_PLACEMENTS
-        )
+        return rain_reach(self.placement) == "covered"
 
     def care_summary(self) -> dict[str, Any]:
         """Return the watering count and the latest watering of the history."""

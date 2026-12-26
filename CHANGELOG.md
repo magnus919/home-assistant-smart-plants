@@ -11,6 +11,45 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Plants can share a binary moisture sensor in a tray or pond. Choose an expected
   state or set a wet or dry reminder.
 - The admin action `smart_plants.get_care_history` returns a plant’s care events and their origin.
+- **Shed or garage** as a placement.
+- **Rain:** choose a rain sensor under **⋮** > **Rain and irrigation** on the overview. A preview shows the rain of
+  the last 7 days first. The care history of the plants it reaches then shows rainy days with
+  their amount, and rain is no longer mistaken for a watering. When Smart Plants can't tell, it
+  asks. *Too wet* waits 24 hours after rain. Without a rain sensor nothing changes.
+- **Irrigation:** add a valve, switch or running sensor and its plants on the same page. Runs show
+  in the care history with their length and the soil moisture, count as *Last watered*, and are no
+  longer mistaken for a watering. *Needs water* waits until 2 hours after the first run of a day;
+  an alert that is on stays on. Smart Plants never switches anything. Without an irrigation nothing
+  changes.
+- **Soil got wet** on that page lists what Smart Plants couldn't explain in the last 7 days.
+- The care timeline has filters for rain and irrigation, both off at first.
+- *Needs water* and *Too wet* have the attribute `resting_until` while they stay off because the
+  soil just got wet.
+
+### Changed
+
+- **Placement and water** is a card of its own on a plant's **Settings** tab, instead of fields
+  under **More details**. Its changes are saved right away.
+- **Does rain reach it?** replaces the rain exposure, for plants on a balcony or patio and
+  outdoors. *Covered outdoor* now shows as **Outdoors** with the answer **No, covered**. Stored
+  values stay as they are until you change them.
+- **Detect waterings** is one switch that shows what applies. By default it is on wherever no
+  rain arrives, now also in winter quarters and under a roof outdoors. For the plants you already
+  have, detection stays on or off as it was.
+- The chips above a plant's **Care history** only show the types of entries the plant has.
+- The placement *dormant storage* is called **Winter quarters** in English.
+- Care that an automation logs with `smart_plants.log_care` or a button entity now has the
+  `provenance` `automation`. It stays `action` when a person used them, also through a script.
+  Existing entries don't change.
+- The WebSocket API only accepts known values for a placement. A plant that already has another
+  value keeps it.
+
+### Fixed
+
+- A watering you log takes the place of only one detected watering, the closest one, not of two.
+- A watering you log at the same moment as Smart Plants detects it is no longer logged twice.
+- On a plant's **Settings** tab, the text buttons of the **Plant** card and **Reset to defaults**
+  line up with the texts and fields around them.
 
 ## [0.22.0] - 2026-12-24
 

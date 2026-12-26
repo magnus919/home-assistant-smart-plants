@@ -106,7 +106,7 @@ test("tabs follow the keyboard and every tab passes axe", async ({ page }, info)
   await expand(page, "More details");
   await expect(page.getByLabel("Needs water below", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Too wet above", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Detect waterings", exact: true })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Detect waterings", exact: true })).toBeVisible();
   await audit(page, info, "tab-settings-expanded");
 });
 

@@ -314,6 +314,7 @@ def plant_overview(manager: SmartPlantsManager, plant: PlantRecord) -> dict[str,
         "problems": [problem.as_dict() for problem in result.problems],
         "roles": roles,
         "last_watered_at": plant.care_summary()["last_watered_at"],
+        "last_irrigation": _last_irrigation(manager, plant.id),
         "image": {"id": plant.image.id} if plant.image is not None else None,
         "care": _care_view(manager, plant, tz=tz, today=today),
         "rest_period": (
@@ -322,4 +323,28 @@ def plant_overview(manager: SmartPlantsManager, plant: PlantRecord) -> dict[str,
         "resting": is_resting(plant.rest_period, today),
         "snoozed_until": plant.snoozed_until,
         "winter": winter_view(plant, today),
+        "moisture_rest": _moisture_rest(manager, plant.id, disabled=disabled),
+    }
+
+
+def _last_irrigation(
+    manager: SmartPlantsManager, plant_id: str
+) -> dict[str, Any] | None:
+    """Return when irrigation last watered the plant, and which one it was."""
+    run = manager.water.last_irrigation(plant_id)
+    if run is None:
+        return None
+    return {"at": _iso_timestamp(run.at), "name": run.name}
+
+
+def _moisture_rest(
+    manager: SmartPlantsManager, plant_id: str, *, disabled: bool
+) -> dict[str, Any]:
+    """Return until when the soil moisture alerts stay off, and why."""
+    controller = None if disabled else manager.get_moisture_controller(plant_id)
+    needs_water = getattr(controller, "needs_water_rest_until", None)
+    too_wet = getattr(controller, "too_wet_rest_until", None)
+    return {
+        "needs_water_until": _iso_timestamp(needs_water),
+        "too_wet_until": _iso_timestamp(too_wet),
     }

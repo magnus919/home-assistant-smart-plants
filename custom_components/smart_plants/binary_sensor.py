@@ -153,6 +153,8 @@ class _MoistureBinaryBase(SmartPlantsBinarySensorEntity):
     """Common wiring to the plant's MoistureController."""
 
     _computed_gated: bool = True
+    # Only the current state matters, so the history leaves it out.
+    _unrecorded_attributes = SNOOZE_ATTRIBUTES | {"resting_until", "last_watered_by"}
 
     def __init__(self, manager: SmartPlantsManager, plant_id: str, role: str) -> None:
         super().__init__(manager, plant_id, role, role)
@@ -187,6 +189,11 @@ class _MoistureBinaryBase(SmartPlantsBinarySensorEntity):
 
     def _on_plant_reenabled(self) -> None:
         self._attach_controller_listener()
+
+    @staticmethod
+    def _resting(until: datetime | None) -> dict[str, Any]:
+        """Return until when this alert stays off; nothing while it doesn't rest."""
+        return {} if until is None else {"resting_until": until.isoformat()}
 
     @property
     def available(self) -> bool:
@@ -223,7 +230,13 @@ class _NeedsWaterBinary(_MoistureBinaryBase):
         plant = self._manager.snapshot.plants.get(self._plant_id)
         if plant is None:
             return {}
-        return {"last_watered": plant.care_summary()["last_watered_at"]}
+        controller = self._manager.get_moisture_controller(self._plant_id)
+        last_watered, by_irrigation = self._manager.water.last_watered(plant)
+        return {
+            "last_watered": last_watered,
+            **({"last_watered_by": "irrigation"} if by_irrigation else {}),
+            **self._resting(controller and controller.needs_water_rest_until),
+        }
 
 
 class _TooWetBinary(_MoistureBinaryBase):
@@ -242,6 +255,10 @@ class _TooWetBinary(_MoistureBinaryBase):
         if not result.computed_available:
             return None
         return bool(result.too_wet)
+
+    def _alert_attributes(self) -> dict[str, Any]:
+        controller = self._manager.get_moisture_controller(self._plant_id)
+        return self._resting(controller and controller.too_wet_rest_until)
 
 
 class _SensorStaleBinary(_MoistureBinaryBase):

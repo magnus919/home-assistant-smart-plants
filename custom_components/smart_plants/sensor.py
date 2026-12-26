@@ -758,21 +758,48 @@ class _Co2Sensor(SmartPlantsSensorEntity):
 
 
 class _LastWateredSensor(SmartPlantsSensorEntity):
-    """When the plant was last watered, from its care history."""
+    """When the plant was last watered, by hand or by irrigation."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_registry_enabled_default = False
 
     def __init__(self, manager: SmartPlantsManager, plant_id: str) -> None:
         super().__init__(manager, plant_id, ROLE_LAST_WATERED, ROLE_LAST_WATERED)
+        self._unsub_water: Callable[[], None] | None = None
+        self._written: tuple[str | None, bool] = (None, False)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._written = self._last()
+        self._unsub_water = self._manager.water.add_listener(self._on_water)
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._unsub_water is not None:
+            self._unsub_water()
+            self._unsub_water = None
+        await super().async_will_remove_from_hass()
+
+    def _on_water(self) -> None:
+        # Most changes of the log are other plants' or rain.
+        if (last := self._last()) != self._written:
+            self._written = last
+            self.async_write_ha_state()
+
+    def _last(self) -> tuple[str | None, bool]:
+        plant = self._manager.snapshot.plants.get(self._plant_id)
+        if plant is None:
+            return None, False
+        return self._manager.water.last_watered(plant)
 
     @property
     def native_value(self) -> datetime | None:
-        plant = self._manager.snapshot.plants.get(self._plant_id)
-        if plant is None:
-            return None
-        last = plant.care_summary()["last_watered_at"]
+        last, _by_irrigation = self._last()
         return None if last is None else dt_util.parse_datetime(last)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        _last, by_irrigation = self._last()
+        return {"watered_by": "irrigation"} if by_irrigation else None
 
 
 class _CareTaskSensor(SmartPlantsSensorEntity):

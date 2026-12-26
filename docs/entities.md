@@ -59,7 +59,9 @@ valid value.
 - The `*_threshold_percent` attributes of *Soil moisture* are the moisture limits in effect.
   Dashboards can read them without the number entities.
 - *Last watered* is the time of the last logged watering, the same as the `last_watered`
-  attribute of *Needs water*. It's unknown before the first watering.
+  attribute of *Needs water*. It's unknown before the first watering. With an
+  [irrigation](care.md#irrigation), it is the start of the latest run when that is later, and the
+  attribute `watered_by` is `irrigation`.
 - On *Health score*, `configured` lists the readings with sensors (never battery),
   `contributors` the readings in the current score, `confidence` their share from 0 to 1, and
   `confidence_label` is `high` (all), `medium` (at least half), `low` (fewer than half) or
@@ -71,8 +73,8 @@ These binary sensors have the *problem* device class. On means there is a proble
 
 | Entity | Created | Attributes |
 | --- | --- | --- |
-| Needs water | Always | `last_watered` |
-| Too wet | Always | |
+| Needs water | Always | `last_watered`, `last_watered_by`, `resting_until` |
+| Too wet | Always | `resting_until` |
 | Sensor stale | Always | `sources`, `input_problems`, `stress_problems`, `water_presence`, `photo_id` |
 | Temperature stress | First temperature sensor | `reason`, `confidence`, `cold_threshold_celsius`, `cold_clear_celsius`, `hot_threshold_celsius`, `hot_clear_celsius` |
 | Humidity stress | First humidity sensor | `reason`, `confidence`, `dry_threshold_percent`, `dry_clear_percent`, `damp_threshold_percent`, `damp_clear_percent` |
@@ -89,7 +91,11 @@ area, but Home Assistant skips diagnostic entities when an action or a state tri
 device or area, so pick the entity itself there. Every binary sensor of a plant, including the care
 task ones, also has `snoozed` and `snoozed_until` (see [Snoozed plants](#snoozed-plants)).
 
-- `last_watered`: the last logged watering as an ISO timestamp, or `null`.
+- `last_watered`: the last logged watering as an ISO timestamp, or `null`. With an
+  [irrigation](care.md#irrigation), the start of the latest run when that is later;
+  `last_watered_by` is then `irrigation`.
+- `resting_until`: until when the sensor stays off because the soil just got wet. Only there
+  while that lasts, and not recorded in history.
 - `sources`: how many soil moisture sensors the plant has. It tells a plant without a moisture
   sensor from one whose sensor stopped.
 - `input_problems`: the other sensors that make the plant show *No recent data*, by reading,

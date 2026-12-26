@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
@@ -19,11 +20,11 @@ from custom_components.smart_plants.storage import (
     SmartPlantsStorageFullError,
 )
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
 
 WEEKLY = {"kind": "interval", "every": 1, "unit": "weeks", "growing_season_only": False}
 READING = {
@@ -198,7 +199,7 @@ async def test_watered_button_logs_a_watering(hass: HomeAssistant) -> None:
     events = manager.get_plant(plant_id).care_events
     assert len(events) == 1
     assert events[0].kind == "watering"
-    assert events[0].provenance == "action"
+    assert events[0].provenance == "automation"
     assert events[0].task_id is None
     assert events[0].note is None
     last = _timestamp(hass, sensor_id)
@@ -223,7 +224,7 @@ async def test_done_button_marks_the_task_done(hass: HomeAssistant) -> None:
 
     events = manager.get_plant(plant_id).care_events
     assert [(event.kind, event.task_id, event.provenance) for event in events] == [
-        ("fertilizing", task_id, "action")
+        ("fertilizing", task_id, "automation")
     ]
     assert hass.states.get(due_id).state == "off"  # type: ignore[union-attr]
     assert _timestamp(hass, last_id) == datetime.fromisoformat(events[0].occurred_at)
@@ -394,3 +395,36 @@ def test_translations_and_icons_cover_the_new_entities() -> None:
             assert f"care_task_{task_type}_last" in icons["sensor"]
         assert "{task_name}" in entity["button"]["care_task_named_done"]["name"]
         assert "{task_name}" in entity["sensor"]["care_task_named_last"]["name"]
+
+
+@pytest.mark.usefixtures("enable_all")
+async def test_each_press_says_who_pressed(
+    hass: HomeAssistant, hass_admin_user: MockUser
+) -> None:
+    manager, plant_id = await _plant(hass)
+    task_id = await _create_task(hass, manager, plant_id)
+    watered = _entity_id(hass, "button", f"{DOMAIN}:{plant_id}:watered") or ""
+    done = _task_entity_id(hass, "button", plant_id, task_id, "done") or ""
+    person = Context(user_id=hass_admin_user.id)
+
+    async def _press_all(*contexts: Context) -> list[str]:
+        known = len(manager.get_plant(plant_id).care_events)
+        # Not one after the other: a press must not see the context of the next.
+        await asyncio.gather(
+            *(
+                hass.services.async_call(
+                    "button", "press", {"entity_id": item}, blocking=True, context=who
+                )
+                for who in contexts
+                for item in (watered, done)
+            )
+        )
+        events = manager.get_plant(plant_id).care_events
+        return sorted(event.provenance for event in events[known:])
+
+    assert await _press_all(person) == ["action"] * 2
+    assert await _press_all(Context()) == ["automation"] * 2
+    assert await _press_all(person, Context(), person) == [
+        *["action"] * 4,
+        *["automation"] * 2,
+    ]

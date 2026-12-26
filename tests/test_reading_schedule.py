@@ -584,7 +584,7 @@ def _plant(tasks: list[dict[str, Any]]) -> dict[str, Any]:
 async def test_minor_thirteen_loads_unchanged_and_saves_as_current(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
-    assert STORAGE_MINOR_VERSION == 24
+    assert STORAGE_MINOR_VERSION == 25
     plant = _plant([_task_row()])
     _seed(hass_storage, minor=13, plants=[plant])
 
@@ -674,7 +674,7 @@ async def test_current_minor_keeps_reading_tasks(
 async def test_newer_minor_is_rejected(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
-    assert STORAGE_MINOR_VERSION + 1 == 25
+    assert STORAGE_MINOR_VERSION + 1 == 26
     _seed(hass_storage, minor=STORAGE_MINOR_VERSION + 1, plants=[])
     with pytest.raises(SmartPlantsUnsupportedStorageError):
         await SmartPlantsStore(hass).async_load()
@@ -804,4 +804,4 @@ async def test_minor_23_keeps_water_monitoring_unconfigured(
     loaded = await SmartPlantsStore(hass).async_load()
     assert loaded.plants["plant-1"].role_config("water_presence") is None
     assert loaded.plants["plant-1"].care_tasks[0].as_storage() == _task_row()
-    assert hass_storage[STORAGE_KEY]["minor_version"] == 24
+    assert hass_storage[STORAGE_KEY]["minor_version"] == 25

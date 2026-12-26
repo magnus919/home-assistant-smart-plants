@@ -378,15 +378,15 @@ export class SmartPlantsPlantCardContent extends LitElement {
       <div class="status"><div class="chiprow"><sp-status-chip .status=${o.status} .label=${chip.label} .more=${chip.more} .l=${l}></sp-status-chip>${snoozed ? html`<sp-snooze-chip .label=${snoozed}></sp-snooze-chip>` : nothing}${!paused && o.winter?.active ? html`<sp-winter-icon .label=${l.t("winter.icon_label")}></sp-winter-icon>` : nothing}</div>${reason ? html`<span class="reason" title=${reason}>${reason}</span>` : nothing}</div>
       ${plant.careDue ? html`<p class="care"><ha-icon aria-hidden="true" icon="mdi:calendar-check-outline"></ha-icon><span>${l.t("plant_card.care_due")}</span></p>` : nothing}
       ${config.show_readings !== false ? this._renderReadings(plant, l) : nothing}
-      ${config.show_watering !== false ? html`<div class="foot">${plant.lastWatered !== undefined ? this._renderWatered(l, plant.lastWatered, now) : nothing}
+      ${config.show_watering !== false ? html`<div class="foot">${plant.lastWatered !== undefined ? this._renderWatered(l, plant.lastWatered, plant.byIrrigation, now) : nothing}
         <button type="button" class="tonal" ?disabled=${paused || this._busy} aria-label=${l.t("overview.log_watering_label", { name: plant.name })} @click=${() => void this._logWatering(plant)}><ha-icon aria-hidden="true" icon="mdi:water"></ha-icon>${l.t("card.log_watering")}</button></div>` : nothing}
     </ha-card>`;
   }
 
   // The last watering. A narrow card shows only the time, such as "3 days ago",
   // next to the history icon; screen readers and the tooltip get the sentence.
-  private _renderWatered(l: Localizer, lastWatered: string | null, now: number) {
-    const full = wateredText(l, lastWatered, now);
+  private _renderWatered(l: Localizer, lastWatered: string | null, byIrrigation: boolean, now: number) {
+    const full = wateredText(l, lastWatered, now, byIrrigation);
     const at = lastWatered ? Date.parse(lastWatered) : NaN;
     if (!Number.isFinite(at)) return html`<span class="last"><ha-icon aria-hidden="true" icon="mdi:history"></ha-icon><span>${full}</span></span>`;
     const age = Math.abs(now - at) < 60_000 ? l.t("card.watered_short_just_now") : relativeTime(l, lastWatered!, now);

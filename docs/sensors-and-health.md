@@ -141,6 +141,14 @@ maximum when the 24 hours are over turns *Too wet* on. This holds for the panel,
 the *Watered* button and the `smart_plants.log_care` action. Other sensors and the health
 score don't change.
 
+With a [rain sensor](care.md#rain), *Too wet* also stays off for 24 hours after rain has reached the
+soil, or after it got wet for a reason Smart Plants doesn't know. A *Too wet* that is already on
+stays on.
+
+With an [irrigation](care.md#irrigation), *Too wet* does the same after a run that wet the soil.
+*Needs water* waits until 2 hours after the end of the first run of the day. When it was already
+on, it stays on.
+
 While soil moisture is outside its target range during these 24 hours, the panel and the card
 show it in a neutral color, without *In range*, and say when it is checked again, for example
 *Checked again from tomorrow 11:02 PM*. The plant stays *Healthy*. A reading inside the range
@@ -187,9 +195,9 @@ applies. Most plants don't need them, and a plant without winter values doesn't 
 Winter applies to a plant with winter values:
 
 - during its [rest period](care.md#set-a-rest-period), or
-- while its placement is **Dormant storage** (under **More details**).
+- while its placement is **Winter quarters** (under **Placement and water**).
 
-Either one is enough. Dormant storage has no end date: winter values apply until you change
+Either one is enough. Winter quarters have no end date: winter values apply until you change
 the placement.
 
 To add them, open the plant's **Settings** tab, expand **Other targets** and select **Add winter
@@ -216,10 +224,10 @@ the warning follows the suggestion: it only appears when the survival temperatur
 normal soil floor.
 
 While winter values apply, the plant page shows **Winter values until end of** *month* (rest
-period) or **Winter values · dormant storage**. Select it to see what changes, such as
+period) or **Winter values · winter quarters**. Select it to see what changes, such as
 *Temperature 0–35 °C instead of 10–35 °C*. Ranges that use a winter value show a snowflake, and
-the overview and the dashboard card show a snowflake next to the status. A plant in dormant
-storage without winter values that reports *Too cold*, *Soil too cold*, *Low light* or *Needs
+the overview and the dashboard card show a snowflake next to the status. A plant in winter
+quarters without winter values that reports *Too cold*, *Soil too cold*, *Low light* or *Needs
 water* offers **Add winter values** next to the problem.
 
 The problem sensors use the winter values while they apply, so automations keep working

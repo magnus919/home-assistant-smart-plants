@@ -6,15 +6,38 @@ import { withinChars } from "./text.js";
 
 export const keys = ["min", "target", "max"] as const;
 export const builtin = { min: 15, target: 35, max: 55 };
-export const placements = ["indoor", "outdoor", "balcony", "greenhouse", "covered_outdoor", "dormant_storage"];
-// Placements where rain can't reach the pot, so a sudden rise of the soil
-// moisture is a watering. Matches WATERING_DETECTION_PLACEMENTS in models.py.
-export const wateringDetectionPlacements: readonly string[] = ["indoor", "greenhouse"];
+// The placements to choose from. "covered_outdoor" from earlier versions stays
+// stored and shows as outdoors with the rain question answered "no".
+export const placements = ["indoor", "greenhouse", "shed", "balcony", "outdoor", "dormant_storage"];
+export const shownPlacement = (mode: string): string => mode === "covered_outdoor" ? "outdoor" : mode;
+// Placements that can have a roof or not, so the plant's settings ask.
+export const asksForRain = (mode: string | undefined): boolean => mode !== undefined && ["balcony", "outdoor"].includes(shownPlacement(mode));
+export type RainReach = "open" | "covered" | "unknown";
+// Whether rain reaches the plant, from its stored placement. The only place
+// that reads the stored values for it; gives the same answers as rain_reach()
+// in models.py.
+export function rainReach(placement: PlantPlacement | null): RainReach {
+  if (!placement) return "unknown";
+  const rain = placement.rain_exposure;
+  switch (placement.mode) {
+    case "indoor": case "greenhouse": case "shed": case "dormant_storage": return "covered";
+    case "outdoor": return rain === "none" ? "covered" : "open";
+    case "covered_outdoor": return rain === "full" ? "open" : "covered";
+    case "balcony": return rain === "full" ? "open" : rain === "none" ? "covered" : "unknown";
+    default: return "unknown";
+  }
+}
+// The placement after choosing another one: the rain question starts over,
+// sun exposure and container stay.
+export function movedTo(placement: PlantPlacement | null, mode: string): PlantPlacement | null {
+  return mode ? { mode, exposure: placement?.exposure ?? null, rain_exposure: null, container: placement?.container ?? null } : null;
+}
+// The stored rain exposure for an answer to "Does rain reach it?".
+export const rainExposure = (reach: "open" | "covered"): string => reach === "open" ? "full" : "none";
 // Whether a sudden rise of the soil moisture logs a watering: the plant's own
-// choice, or else its placement.
+// choice, or else on where rain can't reach the plant.
 export function detectsWaterings(choice: boolean | null | undefined, placement: PlantPlacement | null): boolean {
-  if (typeof choice === "boolean") return choice;
-  return placement !== null && wateringDetectionPlacements.includes(placement.mode);
+  return typeof choice === "boolean" ? choice : rainReach(placement) === "covered";
 }
 // The non-moisture problem binaries surfaced by the read-only diagnostics section.
 // Moisture problems (needs_water, too_wet, sensor_stale) are already summarized

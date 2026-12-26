@@ -1,4 +1,5 @@
 import type { HALocale } from "./localize.js";
+import type { WaterDay, WaterKind } from "./water-model.js";
 // Public Smart Plants v1 wire shapes and the small public HA surface we use.
 // Optional roles are runtime-validated by model.ts before any editor consumes them.
 
@@ -271,16 +272,20 @@ export interface CareTimelineQuery {
   withPhotos?: boolean;
   // The kinds of which only entries with a photo are asked for.
   photoKinds?: readonly CareEvent["kind"][];
+  // Days with rain or irrigation, only when asked for; `care` false leaves the care entries out.
+  water?: readonly WaterKind[];
+  care?: boolean;
   limit?: number;
 }
 export interface CareTimelinePage {
   events: TimelineEvent[];
+  water: WaterDay[];
   carePhotos: CarePhotos;
   // Null on the last page.
   nextCursor: string | null;
   // First page only: the kinds that occur and whether any entry has a photo,
   // for the plant asked for (or all plants), whatever the other filters.
-  facets: { kinds: CareEvent["kind"][]; hasPhotos: boolean } | null;
+  facets: { kinds: CareEvent["kind"][]; hasPhotos: boolean; water: WaterKind[] } | null;
 }
 export interface CareHistory {
   revision: number;
@@ -334,7 +339,7 @@ export interface HomeAssistantLike {
   };
   // Core configuration; the panel reads the Home Assistant time zone so care
   // dates match the dates the backend computes.
-  config?: { time_zone?: unknown; unit_system?: { temperature?: string } };
+  config?: { time_zone?: unknown; unit_system?: { temperature?: string; accumulated_precipitation?: string } };
   // "docked", "auto" or "always_hidden"; with "always_hidden" the sidebar
   // opens from a menu button even on wide screens.
   dockedSidebar?: string;

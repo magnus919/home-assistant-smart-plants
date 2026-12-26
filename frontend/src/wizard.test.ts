@@ -158,9 +158,24 @@ describe("three-step creation wizard", () => {
     expect(field(root(el), "Soil moisture sensor").querySelector("optgroup")?.getAttribute("label")).toBe("In Kitchen");
   });
 
+  it("asks whether rain reaches the plant only on a balcony or outdoors", async () => {
+    const h = harness([]); const el = await mount(h.hass);
+    const rain = () => root(el).querySelector<HTMLSelectElement>("#rain");
+    const chosen = () => rain()?.querySelector("option[selected]")?.getAttribute("value");
+    expect([...field(root(el), "Placement").querySelectorAll("option")].map(o => o.textContent)).toEqual(["Not specified", "Indoors", "Greenhouse", "Shed or garage", "Balcony or patio", "Outdoors", "Winter quarters"]);
+    for (const mode of ["", "indoor", "greenhouse", "shed", "dormant_storage"]) { await fill(el, "Placement", mode); expect(rain()).toBeNull(); }
+    await fill(el, "Placement", "balcony"); expect(chosen()).toBe("");
+    await fill(el, "Does rain reach it?", "covered"); expect(chosen()).toBe("covered");
+    // Another placement starts the question over.
+    await fill(el, "Placement", "outdoor"); expect(chosen()).toBe("open");
+    await fill(el, "Does rain reach it?", "covered");
+    await fill(el, "Plant name", "Fern"); await click(el, "Next"); await click(el, "Skip for now"); await click(el, "Create plant");
+    expect(h.calls.find(c => c.type === "smart_plants/wizard/create")).toMatchObject({ placement: { mode: "outdoor", exposure: null, rain_exposure: "none", container: null } });
+  });
+
   it("keeps every choice when going back and focuses the step heading", async () => {
     const el = await mount(harness([]).hass);
-    await fill(el, "Plant name", "Fern"); await fill(el, "Area", "kitchen"); await fill(el, "Placement", "balcony"); await choosePhoto(el, pngFile());
+    await fill(el, "Plant name", "Fern"); await fill(el, "Area", "kitchen"); await fill(el, "Placement", "balcony"); await fill(el, "Does rain reach it?", "open"); await choosePhoto(el, pngFile());
     await click(el, "Next"); expect(root(el).activeElement?.tagName).toBe("H2");
     await fill(el, "Soil moisture sensor", "sensor.mock_soil"); await click(el, "Next");
     await open(el, "species"); await fill(el, "Ideal", "40"); await fill(el, "Scientific name", "Nephrolepis exaltata");
@@ -173,6 +188,7 @@ describe("three-step creation wizard", () => {
     // happy-dom doesn't apply a `selected` attribute set after the option is
     // inserted, which browsers do, so check the attribute the panel renders.
     expect(field(root(el), "Placement").querySelector("option[selected]")?.getAttribute("value")).toBe("balcony");
+    expect(field(root(el), "Does rain reach it?").querySelector("option[selected]")?.getAttribute("value")).toBe("open");
     expect(text(el)).toContain("image.png");
     await click(el, "Next"); await click(el, "Next");
     expect(text(el)).toContain("Kitchen · with photo");

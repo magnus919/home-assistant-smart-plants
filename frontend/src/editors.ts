@@ -1,6 +1,6 @@
 import { displayNumber } from "./temperature.js";
 import { html, nothing } from "lit";
-import { builtin, detectsWaterings, keys, ownEntityIds, placements, resolveSource, rolePhrase, roleSourceWarning, singleSourcePrimary, sourceWarning, speciesCommonName, speciesRangesNotApplied } from "./model.js";
+import { asksForRain, builtin, detectsWaterings, keys, ownEntityIds, rainReach, resolveSource, rolePhrase, roleSourceWarning, shownPlacement, singleSourcePrimary, sourceWarning, speciesCommonName, speciesRangesNotApplied } from "./model.js";
 import type { RoleSourceSpec } from "./model.js";
 import { isMessageKey } from "./localize.js";
 import type { Localizer } from "./localize.js";
@@ -16,28 +16,27 @@ export function selectField(l: Localizer, label: string, current: string, option
   return html`<label>${label}<select .value=${current} @change=${(e: Event) => change(value(e))}>${visible.map(o => html`<option value=${o.value} ?selected=${o.value === current}>${o.label}</option>`)}</select></label>`;
 }
 // Display labels for stored enumeration values. Unknown future values are shown verbatim.
-export function placementLabel(l: Localizer, mode: string): string { const key = `placement.${mode}`; return isMessageKey(key) ? l.t(key) : mode.replaceAll("_", " "); }
+export function placementLabel(l: Localizer, mode: string): string { const key = `placement.${shownPlacement(mode)}`; return isMessageKey(key) ? l.t(key) : mode.replaceAll("_", " "); }
 export function exposureLabel(l: Localizer, exposure: string): string { const key = `exposure.${exposure}`; return isMessageKey(key) ? l.t(key) : exposure; }
-export function rainExposureLabel(l: Localizer, exposure: string): string { const key = `rain_exposure.${exposure}`; return isMessageKey(key) ? l.t(key) : exposure; }
 export function aggregationLabel(l: Localizer, aggregation: string): string { const key = `aggregation.${aggregation}`; return isMessageKey(key) ? l.t(key) : aggregation; }
 export function thresholdKeyLabel(l: Localizer, key: typeof keys[number]): string { return l.t(`moisture_threshold.${key}`); }
 export function areaEditor(l: Localizer, area: string, areas: HAArea[], change: (v: string) => void) {
   return selectField(l, l.t("area.label"), area, [{ value: "", label: l.t("area.none") }, ...(area && !areas.some(a => a.area_id === area) ? [{ value: area, label: l.t("area.missing_option", { area }) }] : []), ...areas.map(a => ({ value: a.area_id, label: a.name }))], change);
 }
-export function placementEditor(l: Localizer, p: PlantPlacement | null, change: (v: PlantPlacement | null) => void) {
-  const patch = (part: Partial<PlantPlacement>) => change({ mode: "indoor", exposure: null, rain_exposure: null, container: null, ...p, ...part });
+// Sun exposure and container, for a plant that has a placement.
+export function siteDetailsEditor(l: Localizer, exposure: string | null, container: boolean | null, change: (v: { exposure?: string | null; container?: boolean | null }) => void) {
   const unspecified = l.t("common.not_specified");
-  return html`${selectField(l, l.t("placement.label"), p?.mode ?? "", [{ value: "", label: unspecified }, ...placements.map(v => ({ value: v, label: placementLabel(l, v) }))], v => v ? patch({ mode: v }) : change(null))}
-    ${p ? html`${selectField(l, l.t("exposure.label"), p.exposure ?? "", ["", "full_sun", "partial_sun", "shade"].map(v => ({ value: v, label: v ? exposureLabel(l, v) : unspecified })), v => patch({ exposure: v || null }))}
-    ${selectField(l, l.t("rain_exposure.label"), p.rain_exposure ?? "", ["", "none", "partial", "full"].map(v => ({ value: v, label: v ? rainExposureLabel(l, v) : unspecified })), v => patch({ rain_exposure: v || null }))}
-    ${selectField(l, l.t("container.label"), p.container === null ? "" : String(p.container), [{ value: "", label: unspecified }, { value: "true", label: l.t("container.in_container") }, { value: "false", label: l.t("container.in_ground") }], v => patch({ container: v === "" ? null : v === "true" }))}` : nothing}`;
+  return html`${selectField(l, l.t("exposure.label"), exposure ?? "", ["", "full_sun", "partial_sun", "shade"].map(v => ({ value: v, label: v ? exposureLabel(l, v) : unspecified })), v => change({ exposure: v || null }))}
+    ${selectField(l, l.t("container.label"), container === null ? "" : String(container), [{ value: "", label: unspecified }, { value: "true", label: l.t("container.in_container") }, { value: "false", label: l.t("container.in_ground") }], v => change({ container: v === "" ? null : v === "true" }))}`;
 }
-// Whether this plant logs waterings from its soil moisture sensor: follow the
-// placement (shown with what that means right now), always on or always off.
-export function wateringDetectionEditor(l: Localizer, choice: boolean | null, placement: PlantPlacement | null, change: (v: boolean | null) => void) {
-  const current = choice === null ? "" : choice ? "on" : "off";
-  const follow = detectsWaterings(null, placement) ? l.t("watering_detection.follow_on") : l.t("watering_detection.follow_off");
-  return html`${selectField(l, l.t("watering_detection.label"), current, [{ value: "", label: follow }, { value: "on", label: l.t("watering_detection.on") }, { value: "off", label: l.t("watering_detection.off") }], v => change(v === "" ? null : v === "on"))}`;
+// What the "Detect waterings" switch means for this plant right now.
+// With a rain sensor, rain on this plant is told apart from waterings.
+export function wateringDetectionText(l: Localizer, choice: boolean | null, placement: PlantPlacement | null, rainKnown = false): string {
+  const reach = rainReach(placement);
+  if (rainKnown && reach === "open") return l.t(detectsWaterings(choice, placement) ? "watering_detection.on" : "watering_detection.off");
+  if (detectsWaterings(choice, placement)) return l.t(reach === "covered" ? "watering_detection.on" : reach === "open" ? "watering_detection.on_rain" : "watering_detection.on_unknown");
+  if (choice === false) return l.t("watering_detection.off");
+  return l.t(reach === "open" ? "watering_detection.off_rain" : !placement ? "watering_detection.off_no_placement" : asksForRain(placement.mode) ? "watering_detection.off_unanswered" : "watering_detection.off");
 }
 function candidateLabel(l: Localizer, id: string, states: Record<string, HAState>): string {
   const state = states[id]; const unit = state?.attributes.unit_of_measurement;
