@@ -236,6 +236,7 @@ def test_role_factories_have_registered_entities(platform_name: str) -> None:
             "soil_temperature",
             "co2",
             "last_watered",
+            "last_care",
         },
         "binary_sensor": {
             "needs_water",

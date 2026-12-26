@@ -373,6 +373,13 @@ def ordered_events(events: tuple[CareEvent, ...]) -> list[CareEvent]:
     return ordered
 
 
+def latest_care_event(events: tuple[CareEvent, ...]) -> CareEvent | None:
+    """Return the newest non-note entry in timeline order."""
+    return next(
+        (event for event in ordered_events(events) if event.kind != "note"), None
+    )
+
+
 _WATER_DAY_ID: Final = re.compile(
     r"(?:rain|irrigation-(?:[0-9a-f]{32}|other))-\d{4}-\d\d-\d\d"
 )

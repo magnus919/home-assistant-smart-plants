@@ -98,6 +98,9 @@
       "co2": {
         "name": "CO2"
       },
+      "last_care": {
+        "name": "Letzte Pflege"
+      },
       "last_watered": {
         "name": "Zuletzt gegossen"
       },

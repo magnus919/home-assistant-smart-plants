@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Each plant has an optional **Last care** sensor showing when it last received care,
+  with the kind of care and the entry ID as attributes. It is disabled by default.
 - Plants can share a binary moisture sensor in a tray or pond. Choose an expected
   state or set a wet or dry reminder.
 - The admin action `smart_plants.get_care_history` returns a plant’s care events and their origin.
