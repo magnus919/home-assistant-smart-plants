@@ -38,7 +38,8 @@ Select **Add plant**. The wizard has three steps and saves nothing until you sel
 
 1. **Plant.** Enter a name and pick an **Area**. The plant's device goes into that area, and
    sensors from the same area are suggested in the next step. **Placement** says whether the
-   plant is indoors, outdoors, on a balcony and so on; it also decides whether waterings are
+   plant is indoors, outdoors, on a balcony and so on. For a balcony, a patio or outdoors, say
+   whether rain reaches it. Both decide whether waterings are
    [logged from the soil moisture sensor](care.md#waterings-from-the-soil-moisture-sensor).
    You can add a photo. Large photos are scaled down.
 2. **Sensors.** Pick a **Soil moisture sensor**. It drives the watering alerts. Sensors from
@@ -130,7 +131,7 @@ Open the plant's **Settings** tab.
   clears every field of a check.
 
 - **Add winter values**, at the end of **Other targets**, sets other thresholds for the rest
-  period or dormant storage. See [Winter values](sensors-and-health.md#winter-values).
+  period or winter quarters. See [Winter values](sensors-and-health.md#winter-values).
 
 The defaults are in [Sensors and health](sensors-and-health.md#built-in-thresholds).
 
@@ -151,9 +152,12 @@ can change them. If a proxy still refuses photos, see [Troubleshooting](troubles
 ## Edit plant details
 
 On the **Settings** tab, **Rename** changes the name of the plant and its device. Entity IDs
-stay the same. **Change area** moves the device. **More details** holds placement, sun and
-rain exposure, container, whether waterings are [logged from the soil moisture
-sensor](care.md#waterings-from-the-soil-moisture-sensor), date acquired, category and tags.
+stay the same. **Change area** moves the device. The **Placement and water** card holds the
+[placement](care.md#placement-and-rain), whether rain reaches the plant there and whether
+waterings are [logged from the soil moisture
+sensor](care.md#waterings-from-the-soil-moisture-sensor); its changes are saved right away. **More
+details** holds sun exposure and container, once the plant has a placement, and date acquired,
+category and tags.
 
 If someone else saves the same plant while you edit, the panel shows what changed before you
 save.

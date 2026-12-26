@@ -3,6 +3,7 @@
 Smart Plants adds triggers, conditions and actions to the automation editor, under
 **Smart Plants**. You target plants, areas, floors, labels or *All plants*, without entity IDs
 or templates. For two ready-made notifications, see [Notifications](notifications.md).
+To have an assistant write one, see [Use an AI assistant](ai-assistants.md).
 
 > [!IMPORTANT]
 > Smart Plants never switches pumps, valves or other devices. Watering happens only in
@@ -34,6 +35,8 @@ sensor assigned to the plant.
 The problems are `needs_water`, `too_wet`, `sensor_stale`, `temperature_stress`,
 `humidity_stress`, `soil_temperature_stress`, `conductivity_stress`, `co2_stress`, `low_light`
 and `low_battery`.
+
+The task types are `fertilize`, `prune`, `repot`, `pests`, `winter_protection` and `custom`.
 
 - A trigger fires when a problem starts, never when an entity comes back from unavailable. A
   restart, resuming a plant or a sensor that reconnects doesn't fire.
@@ -143,9 +146,11 @@ For `kind: note`, read `payload.text`. A watering can include `payload.note`.
 New event kinds may be added, so handle unfamiliar kinds gracefully.
 
 To check for a detected watering, look for
-`kind: watering` and `provenance: sensor` on the date in question. Other origins are
-`manual`, `action` and `automation`. The log holds up to 256 events. An empty list
-means no entries are stored. Older or deleted entries may be absent.
+`kind: watering` and `provenance: sensor` on the date in question. The other origins are
+`manual` for the panel, `action` for the card, a button entity or this action when a person
+used it, and `automation` when none did. A script counts as the person who started it. In
+entries from earlier versions, `action` can be an automation too. The log holds up to 256
+events. An empty list means no entries are stored. Older or deleted entries may be absent.
 
 ## Read the care plan
 
@@ -410,6 +415,13 @@ mode: single
 
 </details>
 
+If Smart Plants should know about a valve or a pump, add it as an
+[irrigation](care.md#irrigation) instead of logging its runs with this action. The runs then show
+in the care history by themselves, with their length and the soil moisture. If you do both, the
+entry your automation logs shares one line with the run, with its note, but *Needs water* stays
+off for 24 hours after it, as after every watering you log. Use the action for water Home
+Assistant can't see, or without an irrigation:
+
 <details>
 <summary>Log a watering after an irrigation valve ran</summary>
 
@@ -558,7 +570,8 @@ If you want automatic watering, build in safeguards. This example waits until *N
 has been on for 30 minutes, asks for confirmation on your phone, gives up after 10 minutes,
 prompts at most every 12 hours, skips rain, and runs the valve for a fixed 2 minutes. It uses
 the actionable notifications of the companion app. Replace the valve, the rain sensor and the
-notify action with your own.
+notify action with your own. If you added the valve as an [irrigation](care.md#irrigation), leave
+out the last action, `smart_plants.log_care`.
 
 <details>
 <summary>Confirm and water</summary>

@@ -142,6 +142,11 @@ export function deriveStatus(input: StatusInput): StatusResult {
       openVerdicts.add(signal.role);
     }
   }
+  const waterProblem = input.stress_problems?.water_presence;
+  if (waterProblem) {
+    problems.push({ role: "water_presence", kind: waterProblem });
+    stressed = true;
+  }
   const moistureAvailable = input.moisture !== null && !UNAVAILABLE.has(input.moisture);
   const stale = input.sensor_stale === "on";
   const hasSources = moistureHasSources(input);
@@ -155,7 +160,7 @@ export function deriveStatus(input: StatusInput): StatusResult {
   // Soil moisture is optional: a plant with other sensors is judged on those.
   // A battery level says nothing about the plant, so a battery sensor alone
   // doesn't count, as in the backend.
-  const noSensors = !hasSources && !STRESS_SIGNALS.some(({ role }) => role !== "battery" && hasOtherSources(input, role));
+  const noSensors = !hasSources && !input.readings.water_presence && !input.input_problems.water_presence && !waterProblem && !STRESS_SIGNALS.some(({ role }) => role !== "battery" && hasOtherSources(input, role));
   if (noSensors) problems.push({ role: "moisture", kind: "no_sensors" });
 
   let status: PlantStatus;
@@ -202,6 +207,8 @@ function inputProblemsOf(input: StatusInput, openVerdicts: ReadonlySet<ReadingRo
     if (kind !== undefined) found.push({ role, kind: kind === "stale" ? "stale" : "unavailable" });
     else if (openVerdicts.has(role)) found.push({ role, kind: "unavailable" });
   }
+  const water = input.input_problems.water_presence;
+  if (water) found.push({ role: "water_presence", kind: water });
   return found;
 }
 
@@ -215,6 +222,7 @@ export function statusInput(hass: CardHassData, entities: Map<string, string>): 
   const staleSensor = state("binary_sensor.sensor_stale");
   const staleAttrs = staleSensor && !UNAVAILABLE.has(staleSensor.state) ? staleSensor.attributes : {};
   const readings: StatusInput["readings"] = {};
+  if (staleAttrs.water_presence === "wet" || staleAttrs.water_presence === "dry") readings.water_presence = staleAttrs.water_presence;
   for (const { role } of STRESS_SIGNALS) {
     const s = state(`sensor.${role}`);
     if (s) readings[role] = s.state;
@@ -238,6 +246,8 @@ export function statusInput(hass: CardHassData, entities: Map<string, string>): 
 function roleKinds(reported: unknown): Partial<Record<ReadingRole, string>> | null {
   if (typeof reported !== "object" || reported === null || Array.isArray(reported)) return null;
   const kinds: Partial<Record<ReadingRole, string>> = {};
+  const water = (reported as Record<string, unknown>).water_presence;
+  if (typeof water === "string") kinds.water_presence = water;
   for (const { role } of STRESS_SIGNALS) {
     const kind = (reported as Record<string, unknown>)[role];
     if (typeof kind === "string") kinds[role] = kind;
@@ -285,6 +295,8 @@ export interface PlantView {
   careDue: boolean;
   // undefined when the needs water sensor does not report it right now.
   lastWatered: string | null | undefined;
+  // Whether that was irrigation.
+  byIrrigation: boolean;
   // Entity for Home Assistant's more-info dialog: the moisture sensor, or the
   // first reading sensor when there is no moisture source.
   moreInfoEntity: string | null;
@@ -323,6 +335,12 @@ export function plantView(hass: CardHassData, deviceId: string): CardPlant {
   }
   for (const role of READING_ROLES) {
     if (role === "moisture" || paused) continue;
+    const water = input.readings.water_presence;
+    if (role === "water_presence" && (water === "wet" || water === "dry")) {
+      roles[role] = { value: null, unit: "", water_state: water, state: input.stress_problems?.water_presence ? "high" : "ok",
+        range: { min: null, max: null }, clear: { min: null, max: null }, last_reported: null, sources: [] };
+      continue;
+    }
     const reading = state(`sensor.${role}`);
     const value = numState(reading);
     const problem = problems.find(p => p.role === role);
@@ -341,6 +359,7 @@ export function plantView(hass: CardHassData, deviceId: string): CardPlant {
   const needsWater = state("binary_sensor.needs_water");
   const lastWatered = needsWater && "last_watered" in needsWater.attributes
     ? (typeof needsWater.attributes.last_watered === "string" ? needsWater.attributes.last_watered : null) : undefined;
+  const restingUntil = (sensor: string) => { const until = state(`binary_sensor.${sensor}`)?.attributes.resting_until; return typeof until === "string" ? until : null; };
   // Every plant binary sensor carries the snooze; the stale sensor stays available longest.
   const snoozeSource = [state("binary_sensor.sensor_stale"), needsWater, ...STRESS_SIGNALS.map(s => state(`binary_sensor.${s.sensor}`))]
     .find(s => s && typeof s.attributes.snoozed_until === "string");
@@ -363,12 +382,12 @@ export function plantView(hass: CardHassData, deviceId: string): CardPlant {
     plant_id: plantId, revision: 0, lifecycle_state: paused ? "disabled" : "active", status, problems, roles,
     last_watered_at: lastWatered ?? null, image: null, care: [], rest_period: null, resting: false,
     snoozed_until: (snoozeSource?.attributes.snoozed_until as string | undefined) ?? null,
-    winter,
+    winter, moisture_rest: { needs_water_until: restingUntil("needs_water"), too_wet_until: restingUntil("too_wet") },
   };
   return {
     kind: "plant", deviceId, plantId, name: deviceName(device), area: (device.area_id && hass.areas?.[device.area_id]?.name) || null,
     species: model && model !== "Plant" ? model : null,
-    overview, careDue: !paused && state("binary_sensor.care_due")?.state === "on", lastWatered,
+    overview, careDue: !paused && state("binary_sensor.care_due")?.state === "on", lastWatered, byIrrigation: needsWater?.attributes.last_watered_by === "irrigation",
     moreInfoEntity: moistureValue !== null || !firstReading ? moistureId : firstReading,
     photoId,
   };

@@ -16,7 +16,8 @@ and every care task a "last done" timestamp sensor, both managed by
 due date and therefore no "next due" sensor.
 
 Every plant has a "last watered" timestamp sensor, disabled by default. It
-reads the newest watering in the care history.
+reads the newest watering in the care history. Every plant also has a
+disabled-by-default "last care" timestamp sensor for its latest care event.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from homeassistant.const import (
 )
 from homeassistant.util import dt as dt_util
 
+from .care import event_instant, latest_care_event
 from .care_entities import (
     TASK_SUFFIX_LAST,
     TASK_SUFFIX_NEXT,
@@ -69,6 +71,7 @@ if TYPE_CHECKING:
         EntityPlatform,
     )
 
+    from .care import CareEvent
     from .events import PlantEvent
     from .health_evaluator import HealthEvaluation
     from .manager import SmartPlantsManager
@@ -91,6 +94,7 @@ ROLE_CONDUCTIVITY = "conductivity"
 ROLE_SOIL_TEMPERATURE = "soil_temperature"
 ROLE_CO2 = "co2"
 ROLE_LAST_WATERED = "last_watered"
+ROLE_LAST_CARE = "last_care"
 
 # Names of care task sensors whose task has its own name. The translated
 # pattern is used once the platform translations are loaded.
@@ -758,21 +762,78 @@ class _Co2Sensor(SmartPlantsSensorEntity):
 
 
 class _LastWateredSensor(SmartPlantsSensorEntity):
-    """When the plant was last watered, from its care history."""
+    """When the plant was last watered, by hand or by irrigation."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_registry_enabled_default = False
 
     def __init__(self, manager: SmartPlantsManager, plant_id: str) -> None:
         super().__init__(manager, plant_id, ROLE_LAST_WATERED, ROLE_LAST_WATERED)
+        self._unsub_water: Callable[[], None] | None = None
+        self._written: tuple[str | None, bool] = (None, False)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._written = self._last()
+        self._unsub_water = self._manager.water.add_listener(self._on_water)
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._unsub_water is not None:
+            self._unsub_water()
+            self._unsub_water = None
+        await super().async_will_remove_from_hass()
+
+    def _on_water(self) -> None:
+        # Most changes of the log are other plants' or rain.
+        if (last := self._last()) != self._written:
+            self._written = last
+            self.async_write_ha_state()
+
+    def _last(self) -> tuple[str | None, bool]:
+        plant = self._manager.snapshot.plants.get(self._plant_id)
+        if plant is None:
+            return None, False
+        return self._manager.water.last_watered(plant)
 
     @property
     def native_value(self) -> datetime | None:
-        plant = self._manager.snapshot.plants.get(self._plant_id)
-        if plant is None:
-            return None
-        last = plant.care_summary()["last_watered_at"]
+        last, _by_irrigation = self._last()
         return None if last is None else dt_util.parse_datetime(last)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        _last, by_irrigation = self._last()
+        return {"watered_by": "irrigation"} if by_irrigation else None
+
+
+class _LastCareSensor(SmartPlantsSensorEntity):
+    """When the plant last received care, from its care history."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, manager: SmartPlantsManager, plant_id: str) -> None:
+        super().__init__(manager, plant_id, ROLE_LAST_CARE, ROLE_LAST_CARE)
+        self._care_events: tuple[CareEvent, ...] = ()
+        self._latest_care_event: CareEvent | None = None
+
+    def _latest_event(self) -> CareEvent | None:
+        plant = self._manager.snapshot.plants.get(self._plant_id)
+        events = plant.care_events if plant is not None else ()
+        if events is not self._care_events:
+            self._latest_care_event = latest_care_event(events)
+            self._care_events = events
+        return self._latest_care_event
+
+    @property
+    def native_value(self) -> datetime | None:
+        event = self._latest_event()
+        return event_instant(event) if event is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        event = self._latest_event()
+        return {"care_type": event.kind, "event_id": event.id} if event else None
 
 
 class _CareTaskSensor(SmartPlantsSensorEntity):
@@ -933,6 +994,12 @@ def _factory_last_watered(
     return _LastWateredSensor(manager, plant.id)
 
 
+def _factory_last_care(
+    manager: SmartPlantsManager, plant: PlantRecord
+) -> SmartPlantsEntity:
+    return _LastCareSensor(manager, plant.id)
+
+
 def _factory_role(
     manager: SmartPlantsManager,
     plant: PlantRecord,
@@ -950,6 +1017,7 @@ def _factory_role(
         "computed_soil_temperature_celsius": _factory_soil_temperature,
         "computed_co2_ppm": _factory_co2,
         "last_watered": _factory_last_watered,
+        "last_care": _factory_last_care,
     }
     return factories[entity.result_attribute or ""](manager, plant)
 

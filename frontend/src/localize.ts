@@ -36,10 +36,12 @@ export interface HALocale {
   time_format?: string;
   date_format?: string;
 }
-export interface LocaleSource { config?: { time_zone?: unknown; unit_system?: { temperature?: string } }; language?: string; locale?: HALocale }
+export interface LocaleSource { config?: { time_zone?: unknown; unit_system?: { temperature?: string; accumulated_precipitation?: string } }; language?: string; locale?: HALocale }
 
 export interface Localizer {
   readonly temperatureUnit: TemperatureUnit;
+  // The unit Home Assistant shows rain in.
+  readonly precipitationUnit: "mm" | "in";
   // The catalog language in use, also used as the locale for Intl formatters.
   readonly language: string;
   // Translate a key, replacing `{name}` placeholders. Numeric arguments are
@@ -121,7 +123,8 @@ export function createLocalizer(source?: LocaleSource | null, catalogs: Catalogs
   const language = panelLanguage(source, Object.keys(catalogs));
   const locale = source?.locale;
   const temperatureUnit = source?.config?.unit_system?.temperature === "°F" ? "°F" : "°C";
-  const cacheKey = catalogs === CATALOGS ? JSON.stringify([temperatureUnit, language, source?.language, locale?.language, locale?.number_format, locale?.time_format, locale?.date_format]) : null;
+  const precipitationUnit = source?.config?.unit_system?.accumulated_precipitation === "in" ? "in" : "mm";
+  const cacheKey = catalogs === CATALOGS ? JSON.stringify([temperatureUnit, precipitationUnit, language, source?.language, locale?.language, locale?.number_format, locale?.time_format, locale?.date_format]) : null;
   const cached = cacheKey ? cache.get(cacheKey) : undefined;
   if (cached) return cached;
 
@@ -163,7 +166,7 @@ export function createLocalizer(source?: LocaleSource | null, catalogs: Catalogs
   const absoluteFormat = new Intl.DateTimeFormat(dateLocales, { ...timeOptions, year: "numeric", month: "short", day: "numeric" });
 
   const localizer: Localizer = {
-    language, temperatureUnit,
+    language, temperatureUnit, precipitationUnit,
     t,
     tn,
     number,

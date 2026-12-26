@@ -97,8 +97,11 @@ _RANGE_FIELDS: Final = ("min", "target", "max")
 _CLEAR_FIELDS: Final = ("min", "max")
 
 
-def role_reading(role: str, evaluation: Any) -> float | None:
+def role_reading(role: str, evaluation: Any) -> float | str | None:
     """Return a role's aggregated, normalized value, or ``None`` without one."""
+    if role == "water_presence":
+        value = getattr(evaluation, "value", None)
+        return value if isinstance(value, str) and value in ("wet", "dry") else None
     view = _ROLE_VIEWS.get(role)
     if (
         view is None
@@ -163,6 +166,11 @@ def _role_view(
     last_valid_at = getattr(controller, "last_valid_at", None)
     return {
         "value": value,
+        **(
+            {"water_state": evaluation.value if not disabled and evaluation else None}
+            if role == "water_presence"
+            else {}
+        ),
         "unit": view.unit if view is not None else None,
         "state": state,
         "range": _role_range(role, config),
@@ -307,6 +315,7 @@ def plant_overview(manager: SmartPlantsManager, plant: PlantRecord) -> dict[str,
         "problems": [problem.as_dict() for problem in result.problems],
         "roles": roles,
         "last_watered_at": plant.care_summary()["last_watered_at"],
+        "last_irrigation": _last_irrigation(manager, plant.id),
         "image": {"id": plant.image.id} if plant.image is not None else None,
         "care": care_view(manager, plant, tz=tz, today=today),
         "rest_period": (
@@ -315,4 +324,28 @@ def plant_overview(manager: SmartPlantsManager, plant: PlantRecord) -> dict[str,
         "resting": is_resting(plant.rest_period, today),
         "snoozed_until": plant.snoozed_until,
         "winter": winter_view(plant, today),
+        "moisture_rest": _moisture_rest(manager, plant.id, disabled=disabled),
+    }
+
+
+def _last_irrigation(
+    manager: SmartPlantsManager, plant_id: str
+) -> dict[str, Any] | None:
+    """Return when irrigation last watered the plant, and which one it was."""
+    run = manager.water.last_irrigation(plant_id)
+    if run is None:
+        return None
+    return {"at": _iso_timestamp(run.at), "name": run.name}
+
+
+def _moisture_rest(
+    manager: SmartPlantsManager, plant_id: str, *, disabled: bool
+) -> dict[str, Any]:
+    """Return until when the soil moisture alerts stay off, and why."""
+    controller = None if disabled else manager.get_moisture_controller(plant_id)
+    needs_water = getattr(controller, "needs_water_rest_until", None)
+    too_wet = getattr(controller, "too_wet_rest_until", None)
+    return {
+        "needs_water_until": _iso_timestamp(needs_water),
+        "too_wet_until": _iso_timestamp(too_wet),
     }

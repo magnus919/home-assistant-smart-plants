@@ -7,7 +7,8 @@ manager, so a call while the integration is unloaded fails with a clear
 error instead of writing to a stale manager.
 
 Actions cannot know a plant's revision, so every write skips the revision
-check; care is stored with the ``action`` provenance.
+check; care is stored with the ``action`` provenance, or ``automation`` when no
+person started the call.
 
 Home Assistant doesn't check permissions for integration actions, so the
 actions that change plants require a caller who may control at least one
@@ -67,6 +68,7 @@ from .automation_targets import (
 from .care import (
     CARE_EVENT_KINDS,
     CareEvent,
+    call_provenance,
     kind_for_task_type,
     minimal_care_payload,
 )
@@ -127,7 +129,6 @@ ATTR_INCLUDE: Final = "include"
 ATTR_INCLUDE_SNOOZED: Final = "include_snoozed"
 ATTR_LANGUAGE: Final = "language"
 
-ACTION_PROVENANCE: Final = "action"
 NOTE_MAX_LENGTH: Final = 500
 
 _UNSUPPORTED_TARGET_KEYS = (ATTR_AREA_ID, ATTR_FLOOR_ID, ATTR_LABEL_ID)
@@ -483,6 +484,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
     kind: str | None = call.data.get(ATTR_KIND)
     note: str | None = call.data.get(ATTR_NOTE) or None
     occurred_at = _occurred_at(call)
+    provenance = call_provenance(call.context)
 
     # Validate every target before the first write so a bad target in a
     # multi-target call does not leave the other targets half updated.
@@ -498,7 +500,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
     for plant, plant_kind in plant_writes:
         if plant_kind == "watering":
             change = watering_change(
-                occurred_at=occurred_at, note=note, provenance=ACTION_PROVENANCE
+                occurred_at=occurred_at, note=note, provenance=provenance
             )
         else:
             change = care_event_change(
@@ -509,7 +511,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
                     if plant_kind == "note"
                     else minimal_care_payload(plant_kind, note)
                 ),
-                provenance=ACTION_PROVENANCE,
+                provenance=provenance,
             )
         changes.append((plant.id, plant.name, change))
     changes.extend(
@@ -520,7 +522,7 @@ async def _async_log_care(call: ServiceCall) -> ServiceResponse:
                 target.task.id,
                 occurred_at=occurred_at,
                 note=note,
-                provenance=ACTION_PROVENANCE,
+                provenance=provenance,
             ),
         )
         for target in tasks

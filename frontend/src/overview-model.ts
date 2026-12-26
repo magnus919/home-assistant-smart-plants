@@ -8,6 +8,7 @@ import type { CareTaskStatus, CareTaskType, RestPeriod } from "./types.js";
 import { withinChars } from "./text.js";
 
 export interface RoleReading {
+  water_state?: "wet" | "dry";
   value: number | null;
   unit: string;
   state: ReadingState;
@@ -49,7 +50,7 @@ export interface CareTaskSummary {
   // Reading tasks only, else null: the current reading in `unit` (null without
   // a valid reading), when the task became due and when a running "only
   // after" delay makes it due (ISO timestamps).
-  reading: number | null;
+  reading: number | "wet" | "dry" | null;
   unit: string | null;
   due_since: string | null;
   due_at: string | null;
@@ -67,6 +68,8 @@ export interface PlantOverview {
   problems: PlantProblem[];
   roles: Partial<Record<ReadingRole, RoleReading>>;
   last_watered_at: string | null;
+  // The last irrigation run that watered the plant; missing without one.
+  last_irrigation?: { at: string; name: string | null } | null;
   image: { id: string } | null;
   care: CareTaskSummary[];
   rest_period: RestPeriod | null;
@@ -75,7 +78,10 @@ export interface PlantOverview {
   snoozed_until: string | null;
   // Null or missing for a plant without winter values.
   winter?: WinterView | null;
+  // Until when the soil moisture alerts stay off after a watering, irrigation or rain.
+  moisture_rest?: MoistureRest;
 }
+export interface MoistureRest { needs_water_until: string | null; too_wet_until: string | null }
 
 const READING_STATES: readonly ReadingState[] = ["ok", "low", "high", "stale", "unavailable"];
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -100,7 +106,7 @@ function parseCareTask(raw: unknown): CareTaskSummary | null {
   if (!CARE_TASK_STATUSES.includes(status as CareTaskStatus) || typeof is_due !== "boolean" || (status !== "no_reading" && is_due !== (status === "due" || status === "overdue"))) return null;
   if (!dateOrNull(next_due) || !dateOrNull(window_end) || !dateOrNull(resume_on)) return null;
   if (!(days === null || (typeof days === "number" && Number.isSafeInteger(days) && days >= 0))) return null;
-  if (!numOrNull(reading) || !strOrNull(unit) || !timestampOrNull(due_since) || !timestampOrNull(due_at)) return null;
+  if ((!numOrNull(reading) && reading !== "wet" && reading !== "dry") || !strOrNull(unit) || !timestampOrNull(due_since) || !timestampOrNull(due_at)) return null;
   if (!(forecast === null || forecast === "low" || forecast === "high") || !timestampOrNull(forecast_until)) return null;
   return { task_id, type: type as CareTaskType, name: name as string | null, status: status as CareTaskStatus, is_due, next_due, days, window_end, resume_on, reading, unit, due_since, due_at, forecast, forecast_until };
 }
@@ -123,6 +129,7 @@ function parseReading(raw: unknown): RoleReading | null {
   if (!Array.isArray(sources) || !sources.every(s => typeof s === "string")) return null;
   if (!(normal_range === null || (isRecord(normal_range) && numOrNull(normal_range.min) && (normal_range.target === undefined || numOrNull(normal_range.target)) && numOrNull(normal_range.max)))) return null;
   return {
+    ...(raw.water_state === "wet" || raw.water_state === "dry" ? { water_state: raw.water_state } : {}),
     value, unit: unit ?? "", state: state as ReadingState, range: { min: range.min, target: range.target, max: range.max },
     clear: parsedClear, last_reported, sources: [...sources],
     normal_range: normal_range === null ? null : { min: normal_range.min as number | null, target: (normal_range.target ?? null) as number | null, max: normal_range.max as number | null },
@@ -142,7 +149,7 @@ export function parseWinter(raw: unknown): WinterView | null | undefined {
 // entry never renders guessed values. Unknown roles are skipped.
 export function parseOverview(raw: unknown): PlantOverview | null {
   if (!isRecord(raw)) return null;
-  const { plant_id, revision, lifecycle_state, status, problems, roles, last_watered_at, image, care, rest_period, resting, snoozed_until, winter } = raw;
+  const { plant_id, revision, lifecycle_state, status, problems, roles, last_watered_at, last_irrigation, image, care, rest_period, resting, snoozed_until, winter, moisture_rest } = raw;
   if (typeof plant_id !== "string" || typeof revision !== "number" || (lifecycle_state !== "active" && lifecycle_state !== "disabled")) return null;
   if (!isPlantStatus(status) || !Array.isArray(problems) || !isRecord(roles) || !strOrNull(last_watered_at)) return null;
   if (!(image === null || (isRecord(image) && typeof image.id === "string"))) return null;
@@ -155,6 +162,8 @@ export function parseOverview(raw: unknown): PlantOverview | null {
   if (snoozed_until !== undefined && !timestampOrNull(snoozed_until)) return null;
   const parsedWinter = parseWinter(winter);
   if (parsedWinter === undefined) return null;
+  if (moisture_rest !== undefined && !(isRecord(moisture_rest) && timestampOrNull(moisture_rest.needs_water_until) && timestampOrNull(moisture_rest.too_wet_until))) return null;
+  if (last_irrigation !== undefined && last_irrigation !== null && !(isRecord(last_irrigation) && typeof last_irrigation.at === "string" && timestampOrNull(last_irrigation.at) && strOrNull(last_irrigation.name))) return null;
   const parsedProblems = problems.filter((p): p is PlantProblem => isRecord(p) && typeof p.role === "string" && typeof p.kind === "string").map(p => ({ role: p.role, kind: p.kind }));
   if (parsedProblems.length !== problems.length) return null;
   const parsedRoles: Partial<Record<ReadingRole, RoleReading>> = {};
@@ -164,12 +173,14 @@ export function parseOverview(raw: unknown): PlantOverview | null {
     if (!reading) return null;
     parsedRoles[role] = reading;
   }
-  return { plant_id, revision, lifecycle_state, status, problems: parsedProblems, roles: parsedRoles, last_watered_at, image: image === null ? null : { id: (image as { id: string }).id }, care: parsedCare, rest_period: parsedRest, resting, snoozed_until: (snoozed_until ?? null) as string | null, winter: parsedWinter };
+  return { plant_id, revision, lifecycle_state, status, problems: parsedProblems, roles: parsedRoles, last_watered_at, image: image === null ? null : { id: (image as { id: string }).id }, care: parsedCare, rest_period: parsedRest, resting, snoozed_until: (snoozed_until ?? null) as string | null, winter: parsedWinter, ...(last_irrigation ? { last_irrigation: last_irrigation as { at: string; name: string | null } } : {}), ...(moisture_rest === undefined ? {} : { moisture_rest: moisture_rest as unknown as MoistureRest }) };
 }
 
 // ---- Chip and reason text ----
 
 const KIND_LABELS: Record<string, MessageKey> = {
+  unexpected_wet: "problem_kind.unexpected_wet",
+  unexpected_dry: "problem_kind.unexpected_dry",
   too_cold: "problem_kind.too_cold",
   too_hot: "problem_kind.too_hot",
   too_dry: "problem_kind.too_dry",
@@ -199,6 +210,7 @@ export function chipText(l: Localizer, overview: PlantOverview): { label: string
 }
 
 function valueText(l: Localizer, reading: RoleReading | undefined): string | null {
+  if (reading?.water_state) return l.t(`water.${reading.water_state}`);
   return reading && reading.value !== null ? formatValue(l, reading.value, reading.unit) : null;
 }
 
@@ -223,6 +235,9 @@ export function problemReason(l: Localizer, overview: PlantOverview, problem: Pl
     return clear ? l.t("reason.turns_off_at", { role: name, value, limit: clear }) : l.t("reason.outside_target", { role: name });
   };
   switch (problem.kind) {
+    case "unexpected_dry":
+    case "unexpected_wet":
+      return l.t(`problem_kind.${problem.kind}`);
     case "stale":
       return reading?.last_reported
         ? l.t("reason.stale", { role: name, age: relativeTime(l, reading.last_reported, now) })
@@ -259,7 +274,14 @@ export function cardReason(l: Localizer, overview: PlantOverview, now?: number):
   return overview.problems.slice(0, 2).map(p => problemReason(l, overview, p, now)).join(" · ");
 }
 
-export function wateredText(l: Localizer, lastWateredAt: string | null, now: number = Date.now()): string {
+// When the plant last got water by hand or by irrigation. An entry an
+// automation logs with a run has the time of the run, which then counts.
+export function lastWatering(overview: Pick<PlantOverview, "last_watered_at" | "last_irrigation"> | undefined): { at: string | null; irrigation: boolean } {
+  const hand = overview?.last_watered_at ?? null; const run = overview?.last_irrigation;
+  return run && (!hand || Date.parse(run.at) >= Date.parse(hand)) ? { at: run.at, irrigation: true } : { at: hand, irrigation: false };
+}
+export function wateredText(l: Localizer, lastWateredAt: string | null, now: number = Date.now(), irrigation = false): string {
+  if (irrigation && lastWateredAt) return l.t("irrigation.watered", { age: relativeTime(l, lastWateredAt, now) });
   if (!lastWateredAt) return l.t("card.never_watered");
   const at = Date.parse(lastWateredAt);
   if (Number.isFinite(at) && Math.abs(now - at) < 60_000) return l.t("card.watered_just_now");

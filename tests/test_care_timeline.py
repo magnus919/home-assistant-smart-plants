@@ -589,12 +589,18 @@ async def test_facets_come_with_the_first_page_and_ignore_the_filters(
     assert everything["facets"] == {
         "kinds": ["watering", "fertilizing", "pruning", "repotting", "note"],
         "has_photos": True,
+        "water": [],
     }
     assert aloe["facets"] == {
         "kinds": ["watering", "fertilizing", "note"],
         "has_photos": True,
+        "water": [],
     }
-    assert fern["facets"] == {"kinds": ["watering", "repotting"], "has_photos": True}
+    assert fern["facets"] == {
+        "kinds": ["watering", "repotting"],
+        "has_photos": True,
+        "water": [],
+    }
     second = await _ok(call, limit=1, cursor=(await _ok(call, limit=1))["next_cursor"])
     assert second["facets"] is None
 
@@ -618,10 +624,15 @@ async def test_facets_without_care(
     assert page == {
         "events": [],
         "care_photos": {},
+        "water": [],
         "next_cursor": None,
-        "facets": {"kinds": [], "has_photos": False},
+        "facets": {"kinds": [], "has_photos": False, "water": []},
     }
-    assert (await _ok(call))["facets"] == {"kinds": ["watering"], "has_photos": False}
+    assert (await _ok(call))["facets"] == {
+        "kinds": ["watering"],
+        "has_photos": False,
+        "water": [],
+    }
 
 
 async def test_care_photos_hold_exactly_the_photos_of_the_page(

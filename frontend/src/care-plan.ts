@@ -28,7 +28,7 @@ export const TASK_KINDS: Record<CareTaskType, CareEvent["kind"]> = {
 // with the normalized unit the backend compares the role's value in.
 export type ReadingSourceRole = Exclude<ReadingRole, "battery">;
 export const ROLE_UNITS: Readonly<Record<ReadingSourceRole, string>> = {
-  temperature: "°C", soil_temperature: "°C", humidity: "%", moisture: "%", illuminance: "lx", conductivity: "\u00b5S/cm", co2: "ppm",
+  temperature: "°C", soil_temperature: "°C", humidity: "%", moisture: "%", illuminance: "lx", conductivity: "\u00b5S/cm", co2: "ppm", water_presence: "",
 };
 export const READING_SOURCE_ROLES = Object.keys(ROLE_UNITS) as ReadingSourceRole[];
 export const MAX_FOR_HOURS = 72;
@@ -93,6 +93,7 @@ export function scheduleText(l: Localizer, schedule: CareSchedule, restPeriod: R
 // "Below 5 °C", or for a forecast "Forecast low below 2 °C", with the
 // look-ahead when it is longer than the default 24 hours.
 function readingRule(l: Localizer, schedule: ReadingSchedule): string {
+  if (schedule.condition === "is_dry" || schedule.condition === "is_wet") return l.t(`care_plan.${schedule.condition}`);
   const value = readingValue(l, schedule.value, schedule.unit);
   if (!("forecast" in schedule.source)) return l.t(`care_plan.condition_${schedule.condition}`, { value });
   const { reading, hours } = schedule.source.forecast;
@@ -105,7 +106,9 @@ export function isSourceRole(role: string): role is ReadingSourceRole {
 }
 
 // A number with its unit as the panel shows readings ("5 °C", "55 %").
-export function readingValue(l: Localizer, value: number, unit: string | null): string {
+export function readingValue(l: Localizer, value: number | "wet" | "dry" | null, unit: string | null): string {
+  if (value === null) return "—";
+  if (typeof value === "string") return l.t(`water.${value}`);
   return formatValue(l, value, unit ?? "");
 }
 
@@ -156,7 +159,7 @@ export function forecastMissing(draft: TaskDraft, states?: Record<string, HAStat
 export function forecastRowValue(plant: PlantRecord, overview: PlantOverview | undefined, taskId: string | null, source: ForecastSource): { value: number; unit: string | null } | null {
   const saved = plant.care_tasks?.find(task => task.id === taskId)?.schedule;
   const state = overview?.care.find(item => item.task_id === taskId);
-  if (saved?.kind !== "reading" || !("forecast" in saved.source) || !state || state.reading === null) return null;
+  if (saved?.kind !== "reading" || !("forecast" in saved.source) || !state || typeof state.reading !== "number") return null;
   const stored = saved.source.forecast;
   if (stored.entity_id !== source.entity_id || stored.hours !== source.hours || stored.reading !== source.reading) return null;
   return { value: state.reading, unit: state.unit ?? saved.unit };
@@ -237,6 +240,8 @@ export function pickSource(draft: TaskDraft, source: ReadingSchedule["source"] |
   const forecast = source && "forecast" in source ? source.forecast : null;
   const changes: Partial<TaskDraft> = { role: source && "role" in source ? source.role : null, entityId: source && "entity_id" in source ? source.entity_id : null,
     forecast: forecast?.reading ?? null, weatherEntityId: forecast?.entity_id ?? null, readingUnit: unit };
+  if (changes.role === "water_presence") return { ...changes, readingUnit: null, condition: "is_dry", value: "", resetValue: "" };
+  if (draft.role === "water_presence") changes.condition = "below";
   if (forecast) changes.forecastHours = forecast.hours;
   const min = minTemperature(plant);
   const before = min === null ? null : fromCelsius(min, draft.readingUnit ?? "°C");
@@ -271,7 +276,9 @@ function readingChip(l: Localizer, state: CareTaskSummary, schedule: ReadingSche
     case "due": case "overdue": return { tone: "care", icon: "mdi:alert-circle-outline", text: reading ? l.t("care_plan.reading_due", { reading }) : l.t("care_plan.due_now") };
     case "waiting": {
       const reset = schedule.reset_value ?? schedule.value;
-      const until = reset === schedule.value && TEMPERATURE_UNITS.has(schedule.unit ?? "")
+      const until = schedule.condition === "is_dry" ? l.t("care_plan.until_wet")
+        : schedule.condition === "is_wet" ? l.t("care_plan.until_dry")
+        : reset === schedule.value && TEMPERATURE_UNITS.has(schedule.unit ?? "")
         ? l.t(schedule.condition === "below" ? "care_plan.reading_still_cold" : "care_plan.reading_still_warm")
         : l.t(schedule.condition === "below" ? "care_plan.reading_until_above" : "care_plan.reading_until_below", { value: readingValue(l, reset, schedule.unit) });
       const done = lastDoneAt ? localDate(lastDoneAt, timeZone) : null;
@@ -281,6 +288,7 @@ function readingChip(l: Localizer, state: CareTaskSummary, schedule: ReadingSche
     default: {
       const dueAt = state.due_at ? Date.parse(state.due_at) : NaN;
       if (Number.isFinite(dueAt)) {
+        if (schedule.value === null) return { tone: "later", icon: "mdi:timer-sand", text: [readingRule(l, schedule), clockTime(l, dueAt, timeZone)].join(" · ") };
         const value = readingValue(l, schedule.value, schedule.unit);
         return { tone: "later", icon: "mdi:timer-sand", text: l.t(schedule.condition === "below" ? "care_plan.reading_below_since" : "care_plan.reading_above_since",
           { value, since: clockTime(l, dueAt - schedule.for_minutes * 60000, timeZone), time: clockTime(l, dueAt, timeZone) }) };
@@ -395,7 +403,7 @@ function draftFromSchedule(schedule: CareSchedule): ScheduleFields {
     case "yearly": return { ...DEFAULT_FIELDS, mode: "yearly", startMonth: schedule.start_month, endMonth: schedule.end_month };
     case "reading": return { ...DEFAULT_FIELDS, mode: "reading", role: "role" in schedule.source ? schedule.source.role : null, entityId: "entity_id" in schedule.source ? schedule.source.entity_id : null,
       ...("forecast" in schedule.source ? { forecast: schedule.source.forecast.reading, weatherEntityId: schedule.source.forecast.entity_id, forecastHours: schedule.source.forecast.hours } : {}),
-      condition: schedule.condition, value: String(schedule.value), readingUnit: schedule.unit, forHours: schedule.for_minutes ? String(schedule.for_minutes / 60) : "", resetValue: schedule.reset_value === null ? "" : String(schedule.reset_value) };
+      condition: schedule.condition, value: schedule.value === null ? "" : String(schedule.value), readingUnit: schedule.unit, forHours: schedule.for_minutes ? String(schedule.for_minutes / 60) : "", resetValue: schedule.reset_value === null ? "" : String(schedule.reset_value) };
   }
 }
 
@@ -507,6 +515,10 @@ function readingErrors(draft: TaskDraft, states?: Record<string, HAState>): Draf
   else if (forecastMissing(draft, states)) errors.source = "care_plan.error_weather_missing";
   else if (forecast && !TEMPERATURE_UNITS.has(draft.readingUnit ?? "")) errors.source = "care_plan.error_weather_unit";
   const value = parseNumber(draft.value);
+  if (draft.role === "water_presence") {
+    if (forMinutes(draft.forHours) === null) errors.forHours = "care_plan.error_for_hours";
+    return errors;
+  }
   if (value === null) errors.value = "care_plan.error_value";
   if (!forecast && forMinutes(draft.forHours) === null) errors.forHours = "care_plan.error_for_hours";
   if (draft.resetValue.trim()) {
@@ -521,6 +533,9 @@ function readingErrors(draft: TaskDraft, states?: Record<string, HAState>): Draf
 export function draftSchedule(draft: TaskDraft, states?: Record<string, HAState>): CareSchedule | null {
   if (draft.mode === "reading") {
     const source = draftSource(draft); const value = parseNumber(draft.value); const minutes = isForecastDraft(draft) ? 0 : forMinutes(draft.forHours);
+    if (source && "role" in source && source.role === "water_presence" && minutes !== null) {
+      return { kind: "reading", source, condition: draft.condition, value: null, unit: null, for_minutes: minutes, reset_value: null };
+    }
     if (!source || value === null || minutes === null || Object.keys(readingErrors(draft, states)).length) return null;
     return { kind: "reading", source, condition: draft.condition, value, unit: draft.readingUnit, for_minutes: minutes, reset_value: draft.resetValue.trim() ? parseNumber(draft.resetValue) : null };
   }
@@ -620,6 +635,12 @@ function readingSummary(l: Localizer, draft: TaskDraft, states?: Record<string, 
     : "forecast" in source ? l.t(`care_plan.subject_forecast_${source.forecast.reading}`, { window: forecastWindowLong(l, source.forecast.hours) })
     : sourceName(l, source, states);
   const value = parseNumber(draft.value);
+  if (draft.condition === "is_wet" || draft.condition === "is_dry") {
+    const minutes = forMinutes(draft.forHours);
+    const parts = [subject, l.t(`care_plan.${draft.condition}`)];
+    if (minutes) parts.push(l.tn(minutes / 60, "care_plan.summary_for_hours_one", "care_plan.summary_for_hours_other"));
+    return parts.join(" · ");
+  }
   const below = draft.condition === "below";
   if (value === null) return l.t(below ? "care_plan.summary_below_enter" : "care_plan.summary_above_enter", { subject });
   const parts = [l.t(below ? "care_plan.summary_below" : "care_plan.summary_above", { subject, value: readingValue(l, value, draft.readingUnit) })];

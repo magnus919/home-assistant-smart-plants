@@ -50,12 +50,40 @@ SPECIES_COMMON_NAMES_MAX_COUNT: Final = 5
 SPECIES_COMMON_NAME_MAX_LEN: Final = 100
 COLLECTION_MAX_COUNT: Final = 1_000
 PLANT_TAG_MAX_COUNT: Final = 32
-# Placements where rain can't reach the pot, so a sudden rise of the soil
-# moisture is a watering. A plant follows this unless it has its own choice.
-WATERING_DETECTION_PLACEMENTS: Final = frozenset({"indoor", "greenhouse"})
+# The placement values the panel writes. Storage accepts any short text, so a
+# plant that holds something else still loads; see ``rain_reach``.
+PLACEMENT_MODES: Final = frozenset(
+    {
+        "indoor",
+        "greenhouse",
+        "shed",
+        "balcony",
+        "outdoor",
+        "covered_outdoor",
+        "dormant_storage",
+    }
+)
+PLACEMENT_EXPOSURES: Final = frozenset({"full_sun", "partial_sun", "shade"})
+PLACEMENT_RAIN_EXPOSURES: Final = frozenset({"none", "partial", "full"})
+# Placements under a roof, where rain never reaches the plant.
+_SHELTERED_PLACEMENTS: Final = frozenset(
+    {"indoor", "greenhouse", "shed", "dormant_storage"}
+)
 SENSOR_SOURCE_MAX_COUNT: Final = 32
 
 PlantLifecycleState = Literal["active", "disabled"]
+RainReach = Literal["open", "covered", "unknown"]
+# Placements that can have a roof or not, with what holds while nobody has
+# said so, and what a stored rain exposure says. "partial" says neither.
+_RAIN_REACH_UNANSWERED: Final[dict[str, RainReach]] = {
+    "outdoor": "open",
+    "covered_outdoor": "covered",
+    "balcony": "unknown",
+}
+_RAIN_REACH_ANSWERS: Final[dict[str | None, RainReach]] = {
+    "full": "open",
+    "none": "covered",
+}
 
 MoistureAggregation = Literal["primary", "average", "min", "max"]
 TemperatureAggregation = Literal["primary", "average", "min", "max"]
@@ -602,6 +630,23 @@ class PlantPlacement:
             "rain_exposure": self.rain_exposure,
             "container": self.container,
         }
+
+
+def rain_reach(placement: PlantPlacement | None) -> RainReach:
+    """
+    Return whether rain reaches a plant, from its stored placement.
+
+    This is the only place that reads the stored values for it; the panel's
+    ``rainReach`` in ``frontend/src/model.ts`` gives the same answers.
+    """
+    if placement is None:
+        return "unknown"
+    if placement.mode in _SHELTERED_PLACEMENTS:
+        return "covered"
+    unanswered = _RAIN_REACH_UNANSWERED.get(placement.mode)
+    if unanswered is None:
+        return "unknown"
+    return _RAIN_REACH_ANSWERS.get(placement.rain_exposure, unanswered)
 
 
 @dataclass(frozen=True, slots=True)
@@ -3080,7 +3125,9 @@ class ReadingSource:
             )
         if "role" in data:
             role = data["role"]
-            if not isinstance(role, str) or role not in READING_ROLE_UNITS:
+            if not isinstance(role, str) or (
+                role not in READING_ROLE_UNITS and role != "water_presence"
+            ):
                 raise ValueError("reading source role is not supported")
             return cls(role=role)
         if "entity_id" in data:
@@ -3116,6 +3163,22 @@ class ReadingSource:
         return str(self.entity_id)
 
 
+def _reading_role_unit(role: str, unit: str | None) -> str:
+    """Check the unit of a numeric plant reading, allowing equivalent spellings."""
+    role_unit = READING_ROLE_UNITS[role]
+    # Conductivity is written with the micro sign, the Greek mu, or
+    # ASCII "u"; any of them names the role's unit, stored as Home
+    # Assistant spells it.
+    if (
+        role_unit in ACCEPTED_MICROSIEMENS_PER_CM_UNITS
+        and unit in ACCEPTED_MICROSIEMENS_PER_CM_UNITS
+    ):
+        unit = role_unit
+    if unit != role_unit:
+        raise ValueError("reading schedule unit must match the role's unit")
+    return role_unit
+
+
 def _validate_forecast_schedule(unit: str | None, for_minutes: int) -> None:
     # A forecast already looks ahead, so it never waits; its value is given
     # in the weather entity's temperature unit.
@@ -3141,11 +3204,31 @@ class ReadingSchedule:
 
     kind: ClassVar[Literal["reading"]] = "reading"
     source: ReadingSource
-    condition: Literal["below", "above"]
-    value: float
+    condition: Literal["below", "above", "is_wet", "is_dry"]
+    value: float | None
     unit: str | None
     for_minutes: int
     reset_value: float | None
+
+    @classmethod
+    def _water_condition(cls, source: ReadingSource, data: dict[str, Any]) -> Self:
+        condition = data["condition"]
+        minutes = data["for_minutes"]
+        if (
+            condition not in ("is_wet", "is_dry")
+            or any(data[k] is not None for k in ("value", "unit", "reset_value"))
+            or not _is_pure_int(minutes)
+            or not 0 <= minutes <= READING_MAX_FOR_MINUTES
+        ):
+            raise ValueError("Invalid water presence condition or duration")
+        return cls(
+            source=source,
+            condition=condition,
+            value=None,
+            unit=None,
+            for_minutes=minutes,
+            reset_value=None,
+        )
 
     @classmethod
     def from_storage(cls, data: object) -> Self:
@@ -3163,6 +3246,8 @@ class ReadingSchedule:
             raise ValueError("reading schedule kind must be reading")
         source = ReadingSource.from_storage(data["source"])
         condition = data["condition"]
+        if source.role == "water_presence":
+            return cls._water_condition(source, data)
         if condition not in READING_CONDITIONS:
             raise ValueError("reading schedule condition must be below or above")
         value = _require_finite_number(data["value"], "reading schedule value")
@@ -3175,17 +3260,7 @@ class ReadingSchedule:
                     f"{_READING_UNIT_MAX_LEN} characters"
                 )
         if source.role is not None:
-            role_unit = READING_ROLE_UNITS[source.role]
-            # Conductivity is written with the micro sign, the Greek mu, or
-            # ASCII "u"; any of them names the role's unit, stored as Home
-            # Assistant spells it.
-            if (
-                role_unit in ACCEPTED_MICROSIEMENS_PER_CM_UNITS
-                and unit in ACCEPTED_MICROSIEMENS_PER_CM_UNITS
-            ):
-                unit = role_unit
-            if unit != role_unit:
-                raise ValueError("reading schedule unit must match the role's unit")
+            unit = _reading_role_unit(source.role, unit)
         for_minutes = data["for_minutes"]
         if (
             not _is_pure_int(for_minutes)
@@ -3229,7 +3304,7 @@ class ReadingSchedule:
         }
 
     @property
-    def effective_reset_value(self) -> float:
+    def effective_reset_value(self) -> float | None:
         return self.value if self.reset_value is None else self.reset_value
 
 
@@ -3394,15 +3469,12 @@ class PlantRecord:
         Return whether a sudden rise of the soil moisture logs a watering.
 
         Without a choice for the plant it follows the placement: on where
-        rain can't reach the pot, off outdoors and without a placement,
-        where rain raises the soil moisture just the same.
+        rain can't reach it, off where rain does or might, because rain
+        raises the soil moisture just the same.
         """
         if self.watering_detection is not None:
             return self.watering_detection
-        return (
-            self.placement is not None
-            and self.placement.mode in WATERING_DETECTION_PLACEMENTS
-        )
+        return rain_reach(self.placement) == "covered"
 
     def care_summary(self) -> dict[str, Any]:
         """Return the watering count and the latest watering of the history."""

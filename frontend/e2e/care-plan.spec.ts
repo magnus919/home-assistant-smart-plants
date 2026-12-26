@@ -293,3 +293,25 @@ test("winter care suggestions, edits and reset points use the configured unit", 
   const created = (await harnessMessages(page)).find(m => m.type === "smart_plants/care_tasks/create");
   expect(created).toMatchObject({ schedule: { value: 0, unit: "°C", reset_value: 10 } });
 });
+
+test("a tray reminder takes a state and duration without numeric thresholds", async ({ page }, info) => {
+  await page.goto(`${url}?seed&tray=on`);
+  await button(page, "Office Aloe").click();
+  await page.getByRole("tab", { name: "Care", exact: true }).click();
+  await page.locator("smart-plants-panel .care-plan").getByRole("button", { name: "Add task", exact: true }).click();
+  await dialogButton(page, "Custom task Your own name and schedule").click();
+  await dialog(page).getByRole("textbox", { name: "Name", exact: true }).fill("Refill tray");
+  await dialogButton(page, "Reading").click();
+  await dialog(page).getByRole("combobox", { name: "Reading", exact: true }).selectOption("role:water_presence");
+  await expect(dialog(page).getByRole("combobox", { name: "Due when" })).toHaveValue("is_dry");
+  await dialog(page).getByRole("button", { name: /More options/ }).click();
+  await expect(dialog(page).getByRole("textbox", { name: /Value|Due again/ })).toHaveCount(0);
+  await dialog(page).getByRole("spinbutton", { name: "Only after (optional) h", exact: true }).fill("2");
+  await noHorizontalScroll(page);
+  await audit(page, info, "water-task");
+  await dialogButton(page, "Add task").click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect((await harnessMessages(page)).find(m => m.type === "smart_plants/care_tasks/create")).toMatchObject({
+    schedule: { kind: "reading", source: { role: "water_presence" }, condition: "is_dry", value: null, unit: null, for_minutes: 120, reset_value: null },
+  });
+});

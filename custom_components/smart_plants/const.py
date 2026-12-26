@@ -28,11 +28,18 @@ CONF_OPENPLANTBOOK_CLIENT_SECRET = "openplantbook_client_secret"  # noqa: S105
 
 STORAGE_KEY = f"{DOMAIN}.inventory"
 STORAGE_MAJOR_VERSION = 1
-STORAGE_MINOR_VERSION = 23
+STORAGE_MINOR_VERSION = 25
 # Runtime state of reading care tasks; kept apart from the inventory so
 # sensor-driven changes never bump a plant revision.
 READING_STATE_STORAGE_KEY = f"{DOMAIN}.reading_state"
 READING_STATE_STORAGE_VERSION = 1
+# Which entities measure rain or water plants; settings the user made.
+WATER_SOURCES_STORAGE_KEY = f"{DOMAIN}.water_sources"
+WATER_SOURCES_STORAGE_VERSION = 1
+# When water arrived, with the last value of each source. Kept apart from the
+# sources, because it grows on its own and can be lost without breaking setup.
+WATER_LOG_STORAGE_KEY = f"{DOMAIN}.water_log"
+WATER_LOG_STORAGE_VERSION = 1
 # ThumbHash placeholders of the stored photos, plus size and content hash of
 # the photos on care entries; a cache that is rebuilt from the photo files
 # when it is missing. Version 2 added the care photo fields.

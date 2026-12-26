@@ -98,6 +98,9 @@
       "co2": {
         "name": "CO2"
       },
+      "last_care": {
+        "name": "Letzte Pflege"
+      },
       "last_watered": {
         "name": "Zuletzt gegossen"
       },
@@ -722,6 +725,14 @@
           "issue_resolved": "Die Quellenzuweisung wurde bereits repariert oder entfernt."
         }
       }
+    },
+    "rain_sensor_missing": {
+      "title": "Smart Plants: Regensensor fehlt",
+      "description": "Den Regensensor {entity_id} gibt es in Home Assistant nicht mehr. Der bisherige Regen bleibt erhalten. Neuer kommt erst dazu, wenn du einen anderen Sensor wählst. Du kannst den Sensor auch entfernen."
+    },
+    "irrigation_missing": {
+      "title": "Smart Plants: Bewässerung fehlt",
+      "description": "{entity_id} von der Bewässerung {name} gibt es in Home Assistant nicht mehr. Die bisherigen Läufe bleiben erhalten. Neue kommen erst dazu, wenn du ein anderes Ventil wählst. Du kannst die Bewässerung auch entfernen."
     }
   },
   "selector": {

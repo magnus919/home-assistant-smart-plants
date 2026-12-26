@@ -36,6 +36,61 @@ Commands (all admin-only):
   for the retired plant whose removed device had ``device_id``. Any signed-in
   user may call it, like reading a plant photo, so a dashboard card can say
   the plant was retired.
+* ``smart_plants/water/sources`` -> ``{"sources": [WaterSourceView, ...]}``;
+  ``WaterSourceView`` is ``{"id", "kind", "name", "reading", "entity_id",
+  "plant_mode", "plant_ids", "has_data", "no_data_since", "missing",
+  "last_rain", "irrigation"}``. ``last_rain`` is ``{"date", "amount_mm"}`` or ``null``;
+  ``no_data_since`` is an ISO timestamp or ``null``. ``plant_mode`` is
+  ``"except"`` (all plants the water can reach but ``plant_ids``) or
+  ``"only"``. ``irrigation`` is ``null`` for rain, otherwise ``{"on_since",
+  "long_run", "last_run"}``: since when the entity is on without a break,
+  whether that is too long for water to run, and ``{"start", "minutes"}`` of
+  the latest run.
+* ``smart_plants/water/check_rain_sensor`` -> ``{"error", "reading",
+  "question", "days"}``; ``error`` says why an entity can't be used, or is
+  ``null``. ``question`` lists the possible answers when only the user can
+  say what the sensor shows. ``days`` is ``[{"date", "amount_mm",
+  "estimated"}]`` for the days with rain in the last week, or ``null``
+  without a history; ``amount_mm`` is ``null`` for rain without an amount.
+* ``smart_plants/water/set_rain_sensor`` -> ``{"source": WaterSourceView}``;
+  sets up the rain sensor, or changes the one with ``source_id``. An entity
+  that can't be used fails with ``unsuitable_sensor`` and the reason as text,
+  a second rain sensor with ``already_set_up``. A ``source_id`` that isn't a
+  rain sensor's fails with ``not_found``.
+* ``smart_plants/water/check_irrigation`` -> ``{"error", "on_since",
+  "long_run", "runs", "last_run", "logged_plant_ids"}``; ``runs`` counts the
+  runs of the last week, or is ``null`` without a history.
+  ``logged_plant_ids`` are plants an automation logged a watering for at the
+  time of a run; another irrigation may have run then as well.
+* ``smart_plants/water/set_irrigation`` -> ``{"source": WaterSourceView}``;
+  sets up an irrigation, or changes the one with ``source_id``. Errors as for
+  the rain sensor; an entity of another irrigation fails with ``already_used``.
+* ``smart_plants/water/remove_source`` -> ``{}``; its records stay.
+* ``smart_plants/water/unclear`` -> ``{"rises": [Rise, ...]}``; the open
+  questions of all plants from the last 7 days, newest first, each with
+  ``plant_id`` and ``causes``.
+* ``smart_plants/water/history`` -> ``{"rain": [RainDay, ...], "irrigation":
+  [IrrigationDay, ...], "unclear": [Rise, ...], "logged_event_ids",
+  "causes"}`` for one plant, newest first. ``RainDay`` is ``{"date",
+  "amount_mm", "estimated", "late", "running", "moisture_before",
+  "moisture_after", "rise_id", "record_ids"}``. ``amount_mm`` is ``null`` for
+  rain without an amount, ``late`` means its time isn't known, and ``rise_id``
+  is the record that raised the soil moisture, or ``null``. Days with less
+  than 1 mm are left out. ``Rise`` is ``{"id", "at", "date", "reason",
+  "moisture_before", "moisture_after"}``: the soil got wet and nobody knows
+  why. ``reason`` is ``after_rain``, ``light_rain``, ``no_data``,
+  ``after_irrigation``, ``long_run`` or ``no_irrigation_data``.
+  ``IrrigationDay`` is ``{"date", "source_id", "name", "runs"}`` and a run
+  ``{"id", "start", "end", "minutes", "running", "open_end", "long_run",
+  "moisture_before", "moisture_after", "raised", "still_dry", "logged"}``. ``open_end``
+  means that only the last time it was known to be on is known. ``logged``
+  runs also have a watering an action logged; ``logged_event_ids`` lists those
+  entries. ``causes`` are the kinds of water that can reach the plant.
+* ``smart_plants/water/answer`` -> ``{}``; says what a record's rise of the
+  soil moisture was: ``watering`` (adds a care entry), ``rain``,
+  ``irrigation``, ``other``, or ``null`` to take the answer back.
+* ``smart_plants/water/hide`` -> ``{}``; removes records from one plant's
+  history, or brings them back with ``hidden`` false.
 * ``smart_plants/plants/create`` -> ``{"plant": PlantView}``
 * ``smart_plants/plants/update`` -> ``{"plant": PlantView}``
 * ``smart_plants/plants/disable`` -> ``{"plant": PlantView}``
@@ -73,10 +128,15 @@ Commands (all admin-only):
   next one. A cursor marks a position, not an offset: entries added since
   do not shift later pages, but an entry whose time was edited in between
   can appear twice or not at all, so a client keeps one copy per ``id``.
-  ``facets`` is ``{"kinds": [kind, ...], "has_photos"}`` on the first page
-  (no ``cursor``) and ``null`` on later ones: the kinds that occur and
-  whether any entry has a photo, for the plant scope regardless of the
-  filters. A malformed cursor is ``invalid_format``.
+  ``facets`` is ``{"kinds": [kind, ...], "has_photos", "water"}`` on the
+  first page (no ``cursor``) and ``null`` on later ones: the kinds that occur
+  and whether any entry has a photo, for the plant scope regardless of the
+  filters. A malformed cursor is ``invalid_format``. Optional ``water``
+  (``rain``, ``irrigation``) adds days with water to the same pages, and
+  ``care`` false leaves the care entries out. The reply's ``water`` is
+  ``[{"id", "kind", "date", "at", "amount_mm", "estimated", "name", "runs",
+  "long_run", "minutes", "plant_ids"}]``: one entry per day for all plants the rain or
+  that irrigation reached.
 * ``smart_plants/roles/set_sources`` -> ``{"plant": PlantView}``
 * ``smart_plants/roles/set_primary`` -> ``{"plant": PlantView}``
 * ``smart_plants/roles/set_aggregation`` -> ``{"plant": PlantView}``
@@ -153,6 +213,8 @@ call, derived on the server from the same evaluations the entities read:
   such bound; ``last_reported`` is the ISO time of the newest valid source
   reading.
 * ``last_watered_at`` -- the latest watering care event, or ``null``.
+* ``last_irrigation`` -- ``{"at", "name"}`` of the last irrigation run that
+  watered the plant, or ``null``. It is no care event.
 * ``image`` -- ``{"id"}`` when the plant has a photo, otherwise ``null``.
 * ``care`` -- one entry per care task: ``{"task_id", "type", "name",
   "status", "is_due", "next_due", "days", "window_end", "resume_on"}`` as
@@ -169,6 +231,9 @@ call, derived on the server from the same evaluations the entities read:
   reading tasks, then watching reading tasks and reading tasks without a
   reading, then the rest by ``next_due``.
 * ``rest_period`` -- ``{"start_month", "end_month"}`` or ``null``.
+* ``moisture_rest`` -- ``{"needs_water_until", "too_wet_until"}``, until when
+  these alerts stay off after a watering, irrigation or, for too wet, rain;
+  ISO timestamps or ``null``.
 * ``resting`` -- whether today lies inside the rest period.
 * ``snoozed_until`` -- when the plant's alert snooze ends (UTC timestamp), or
   ``null``. A snooze never changes ``status``, ``problems`` or ``care``.
@@ -193,6 +258,7 @@ Error codes:
   deleting old care log entries or notes frees space.
 * ``pending_operations_full`` -- too many unfinished changes wait to be
   completed; a restart completes them.
+* ``unsuitable_sensor`` -- the entity can't be used as a rain sensor.
 * ``storage_failed`` -- the change could not be saved; nothing was changed.
 * ``unknown_error`` -- an unhandled error surfaced from the manager;
   full detail is logged, only the message is returned.
@@ -219,6 +285,8 @@ from homeassistant.components.websocket_api.decorators import (
     websocket_command,
 )
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
 
 from .api_errors import ERR_STORAGE_FAILED, storage_error_reply
 from .care import (
@@ -227,6 +295,7 @@ from .care import (
     care_summary,
     ordered_events,
     parse_timeline_cursor,
+    utc_timestamp,
 )
 from .const import (
     CARE_PHOTO_MAX_PER_ENTRY,
@@ -251,6 +320,9 @@ from .manager import (
 )
 from .models import (
     CARE_TASK_INSTRUCTIONS_MAX_LEN,
+    PLACEMENT_EXPOSURES,
+    PLACEMENT_MODES,
+    PLACEMENT_RAIN_EXPOSURES,
     WINTER_THRESHOLD_ROLES,
     ArchivedPlant,
     PlantPlacement,
@@ -274,11 +346,21 @@ from .provider import (
 )
 from .roles import role_definitions
 from .schema_library import vol
+from .water_history import last_rain
+from .water_tracker import (
+    RAIN_QUESTION,
+    UnsuitableSensorError,
+    WaterRecordNotFoundError,
+    WaterSourceNotFoundError,
+)
 
 if TYPE_CHECKING:
     from datetime import datetime
 
     from homeassistant.core import HomeAssistant
+
+    from .water import WaterSource
+    from .water_tracker import WaterTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -291,6 +373,9 @@ ERR_PROVIDER_DISABLED = "provider_disabled"
 ERR_BUSY = "busy"
 ERR_CONFLICT = "conflict"
 ERR_LIMIT = "limit"
+ERR_UNSUITABLE_SENSOR = "unsuitable_sensor"
+# These say nothing against the entity, so the panel has other words for them.
+ERR_SOURCE_TAKEN = frozenset({"already_set_up", "already_used"})
 ERR_PROVIDER_AUTH = "provider_authentication"
 ERR_PROVIDER_RATE_LIMIT = "provider_rate_limit"
 ERR_PROVIDER_TIMEOUT = "provider_timeout"
@@ -415,6 +500,13 @@ def _manager_error(err: Exception) -> tuple[str, str] | None:
         result = (ERR_CONFLICT, str(err))
     elif isinstance(err, (SmartPlantsArchiveFullError, SmartPlantsPlantLimitError)):
         result = (ERR_LIMIT, str(err))
+    elif isinstance(err, UnsuitableSensorError):
+        taken = err.reason in ERR_SOURCE_TAKEN
+        result = (err.reason if taken else ERR_UNSUITABLE_SENSOR, str(err))
+    elif isinstance(err, WaterSourceNotFoundError):
+        result = (ERR_NOT_FOUND, "source not found")
+    elif isinstance(err, WaterRecordNotFoundError):
+        result = (ERR_NOT_FOUND, "record not found")
     elif isinstance(err, SmartPlantsValidationError):
         result = (ERR_INVALID_FORMAT, str(err))
     else:
@@ -494,14 +586,35 @@ def _provider_error(connection: ActiveConnection, msg_id: int, err: Exception) -
     connection.send_error(msg_id, code, message)
 
 
-def _placement_from_msg(value: Any) -> PlantPlacement | None:
-    """Convert an inbound placement payload, mapping ValueError to invalid_format."""
+def _placement_from_msg(
+    value: Any, stored: PlantPlacement | None = None
+) -> PlantPlacement | None:
+    """
+    Convert an inbound placement payload, mapping ValueError to invalid_format.
+
+    Only values Smart Plants knows are accepted. A plant can hold another one
+    from before this was checked; sending ``stored`` back unchanged still
+    works, so the rest of the plant stays editable.
+    """
     if value is None:
         return None
     try:
-        return PlantPlacement.from_storage(value)
+        placement = PlantPlacement.from_storage(value)
     except ValueError as err:
         raise SmartPlantsValidationError(str(err)) from err
+    for field, known in (
+        ("mode", PLACEMENT_MODES),
+        ("exposure", PLACEMENT_EXPOSURES),
+        ("rain_exposure", PLACEMENT_RAIN_EXPOSURES),
+    ):
+        sent = getattr(placement, field)
+        if sent is None or sent in known:
+            continue
+        if stored is None or sent != getattr(stored, field):
+            raise SmartPlantsValidationError(
+                f"plant placement {field} is not a known value"
+            )
+    return placement
 
 
 # --- Command handlers -----------------------------------------------------
@@ -645,7 +758,9 @@ async def _handle_update(
         if "species" in msg:
             kwargs["species"] = _species_from_msg(msg["species"])
         if "placement" in msg:
-            kwargs["placement"] = _placement_from_msg(msg["placement"])
+            kwargs["placement"] = _placement_from_msg(
+                msg["placement"], manager.get_plant(msg["plant_id"]).placement
+            )
         plant = await manager.async_update_plant(msg["plant_id"], **kwargs)
     except Exception as err:  # noqa: BLE001
         _send_manager_error(connection, msg, err)
@@ -759,6 +874,8 @@ def _timeline_cursor(value: Any) -> tuple[datetime, str]:
         vol.Optional("kinds"): _timeline_kinds,
         vol.Optional("with_photos", default=False): bool,
         vol.Optional("photo_kinds"): _timeline_kinds,
+        vol.Optional("care", default=True): bool,
+        vol.Optional("water", default=[]): [vol.In(("rain", "irrigation"))],
         vol.Optional("limit", default=_TIMELINE_DEFAULT_LIMIT): _timeline_limit,
         vol.Optional("cursor"): _timeline_cursor,
     }
@@ -775,9 +892,10 @@ async def _handle_care_timeline(
     try:
         result = manager.care_timeline(
             plant_id=msg.get("plant_id"),
-            kinds=msg.get("kinds"),
+            kinds=msg.get("kinds") if msg["care"] else (),
             with_photos=msg["with_photos"],
             photo_kinds=msg.get("photo_kinds", ()),
+            water=msg["water"],
             limit=msg["limit"],
             after=msg.get("cursor"),
         )
@@ -2429,7 +2547,320 @@ async def _handle_archive_card_info(
     )
 
 
-def async_register(hass: HomeAssistant) -> None:
+def _water_source_view(water: WaterTracker, source: WaterSource) -> dict[str, Any]:
+    return {
+        "id": source.id,
+        "kind": source.kind,
+        "name": source.name,
+        "reading": source.reading,
+        "entity_id": source.entity.entity_id,
+        "plant_mode": source.plant_mode,
+        "plant_ids": list(source.plant_ids),
+        "has_data": water.has_data(source.id),
+        "no_data_since": water.no_data_since(source.id),
+        "missing": water.is_missing(source),
+        "last_rain": last_rain(water.log.records) if source.kind == "rain" else None,
+        "irrigation": (
+            water.irrigation_view(source.id) if source.kind == "irrigation" else None
+        ),
+    }
+
+
+@websocket_command({vol.Required("type"): "smart_plants/water/sources"})
+@require_admin
+@callback
+def _handle_water_sources(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    water = manager.water
+    connection.send_result(
+        msg["id"],
+        {"sources": [_water_source_view(water, source) for source in water.sources]},
+    )
+
+
+_RAIN_SENSOR_FIELDS: dict[vol.Marker | str, Any] = {
+    vol.Required("entity_id"): cv.entity_id,
+    vol.Optional("answer"): vol.In(RAIN_QUESTION),
+}
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/check_rain_sensor",
+        **_RAIN_SENSOR_FIELDS,
+    }
+)
+@require_admin
+@async_response
+async def _handle_check_rain_sensor(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    result: dict[str, Any] = {
+        "error": None,
+        "reading": None,
+        "question": None,
+        "days": None,
+    }
+    try:
+        check = await manager.water.async_check_rain_sensor(
+            msg["entity_id"], msg.get("answer")
+        )
+    except UnsuitableSensorError as err:
+        # An answer to the question that was asked, not a failed command.
+        connection.send_result(msg["id"], {**result, "error": err.reason})
+        return
+    except Exception as err:  # noqa: BLE001
+        _send_manager_error(connection, msg, err)
+        return
+    result["reading"] = check.reading
+    if check.reading is None:
+        result["question"] = list(RAIN_QUESTION)
+    if check.days is not None:
+        result["days"] = [
+            {
+                "date": day.day.isoformat(),
+                "amount_mm": day.amount_mm,
+                "estimated": day.estimated,
+            }
+            for day in check.days
+        ]
+    connection.send_result(msg["id"], result)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/set_rain_sensor",
+        **_RAIN_SENSOR_FIELDS,
+        vol.Optional("source_id"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("excluded_plant_ids"): [_plant_id],
+    }
+)
+@require_admin
+@async_response
+async def _handle_set_rain_sensor(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    try:
+        source = await manager.water.async_set_rain_source(
+            msg["entity_id"],
+            answer=msg.get("answer"),
+            excluded_plant_ids=msg["excluded_plant_ids"],
+            source_id=msg.get("source_id"),
+        )
+    except Exception as err:  # noqa: BLE001
+        _send_manager_error(connection, msg, err)
+        return
+    connection.send_result(
+        msg["id"], {"source": _water_source_view(manager.water, source)}
+    )
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/check_irrigation",
+        vol.Required("entity_id"): cv.entity_id,
+    }
+)
+@require_admin
+@async_response
+async def _handle_check_irrigation(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    result: dict[str, Any] = {
+        "error": None,
+        "on_since": None,
+        "long_run": False,
+        "runs": None,
+        "last_run": None,
+        "logged_plant_ids": [],
+    }
+    try:
+        check = await manager.water.async_check_irrigation(msg["entity_id"])
+    except UnsuitableSensorError as err:
+        connection.send_result(msg["id"], {**result, "error": err.reason})
+        return
+    except Exception as err:  # noqa: BLE001
+        _send_manager_error(connection, msg, err)
+        return
+    if check.on_since is not None:
+        result["on_since"] = utc_timestamp(check.on_since)
+        result["long_run"] = check.long_run
+    result["logged_plant_ids"] = check.logged_plant_ids
+    if check.runs is not None:
+        result["runs"] = len(check.runs)
+        if check.runs:
+            start, end = check.runs[-1]
+            result["last_run"] = {
+                "start": utc_timestamp(start),
+                "minutes": max(1, round((end - start).total_seconds() / 60)),
+            }
+    connection.send_result(msg["id"], result)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/set_irrigation",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=60)),
+        vol.Required("plant_ids"): [_plant_id],
+        vol.Optional("source_id"): vol.All(str, vol.Length(min=1, max=64)),
+    }
+)
+@require_admin
+@async_response
+async def _handle_set_irrigation(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    try:
+        source = await manager.water.async_set_irrigation(
+            msg["entity_id"],
+            name=msg["name"],
+            plant_ids=msg["plant_ids"],
+            source_id=msg.get("source_id"),
+        )
+    except Exception as err:  # noqa: BLE001
+        _send_manager_error(connection, msg, err)
+        return
+    connection.send_result(
+        msg["id"], {"source": _water_source_view(manager.water, source)}
+    )
+
+
+@websocket_command({vol.Required("type"): "smart_plants/water/unclear"})
+@require_admin
+@callback
+def _handle_unclear_rises(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    connection.send_result(msg["id"], {"rises": manager.water.unclear_rises()})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/remove_source",
+        vol.Required("source_id"): vol.All(str, vol.Length(min=1, max=64)),
+    }
+)
+@require_admin
+@async_response
+async def _handle_remove_water_source(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    try:
+        await manager.water.async_remove_source(msg["source_id"])
+    except Exception as err:  # noqa: BLE001
+        _send_manager_error(connection, msg, err)
+        return
+    connection.send_result(msg["id"], {})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/history",
+        vol.Required("plant_id"): _plant_id,
+    }
+)
+@require_admin
+@callback
+def _handle_water_history(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    connection.send_result(msg["id"], manager.water.history(msg["plant_id"]))
+
+
+_RECORD_ID = vol.All(str, vol.Length(min=1, max=64))
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/answer",
+        vol.Required("plant_id"): _plant_id,
+        vol.Required("record_id"): _RECORD_ID,
+        vol.Required("answer"): vol.Any(
+            "watering", "rain", "irrigation", "other", None
+        ),
+    }
+)
+@require_admin
+@async_response
+async def _handle_water_answer(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    try:
+        await manager.water.async_answer(
+            msg["plant_id"], msg["record_id"], msg["answer"]
+        )
+    except Exception as err:  # noqa: BLE001
+        _send_manager_error(connection, msg, err)
+        return
+    connection.send_result(msg["id"], {})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "smart_plants/water/hide",
+        vol.Required("plant_id"): _plant_id,
+        vol.Required("record_ids"): vol.All([_RECORD_ID], vol.Length(min=1, max=200)),
+        vol.Required("hidden"): bool,
+    }
+)
+@require_admin
+@callback
+def _handle_water_hide(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    manager = _current_manager(hass)
+    if manager is None:
+        _reply_not_loaded(connection, msg["id"])
+        return
+    try:
+        manager.water.set_hidden(
+            msg["plant_id"], msg["record_ids"], hidden=msg["hidden"]
+        )
+    except Exception as err:  # noqa: BLE001
+        _send_manager_error(connection, msg, err)
+        return
+    connection.send_result(msg["id"], {})
+
+
+def async_register(hass: HomeAssistant) -> None:  # noqa: PLR0915
     """
     Register every Smart Plants WebSocket command exactly once per process.
 
@@ -2482,6 +2913,16 @@ def async_register(hass: HomeAssistant) -> None:
     async_register_command(hass, _handle_archive_restore)
     async_register_command(hass, _handle_archive_delete)
     async_register_command(hass, _handle_archive_card_info)
+    async_register_command(hass, _handle_water_sources)
+    async_register_command(hass, _handle_check_rain_sensor)
+    async_register_command(hass, _handle_set_rain_sensor)
+    async_register_command(hass, _handle_remove_water_source)
+    async_register_command(hass, _handle_check_irrigation)
+    async_register_command(hass, _handle_set_irrigation)
+    async_register_command(hass, _handle_unclear_rises)
+    async_register_command(hass, _handle_water_history)
+    async_register_command(hass, _handle_water_answer)
+    async_register_command(hass, _handle_water_hide)
     for handler in _PANEL_HANDLERS:
         async_register_command(hass, handler)
     hass.data[_REGISTRATION_FLAG] = True

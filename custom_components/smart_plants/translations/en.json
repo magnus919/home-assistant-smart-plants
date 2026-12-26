@@ -98,6 +98,9 @@
       "co2": {
         "name": "CO2"
       },
+      "last_care": {
+        "name": "Last care"
+      },
       "last_watered": {
         "name": "Last watered"
       },
@@ -172,7 +175,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -201,7 +204,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -230,7 +233,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -259,7 +262,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -288,7 +291,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -317,7 +320,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -346,7 +349,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -375,7 +378,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -404,7 +407,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -433,7 +436,7 @@
             "name": "Winter values reason",
             "state": {
               "rest_period": "Rest period",
-              "dormant_storage": "Dormant storage"
+              "dormant_storage": "Winter quarters"
             }
           }
         }
@@ -722,6 +725,14 @@
           "issue_resolved": "The source assignment has already been repaired or removed."
         }
       }
+    },
+    "rain_sensor_missing": {
+      "title": "Smart Plants: rain sensor missing",
+      "description": "The rain sensor {entity_id} no longer exists in Home Assistant. Smart Plants keeps the rain it has recorded and adds no more until you choose another sensor or remove this one."
+    },
+    "irrigation_missing": {
+      "title": "Smart Plants: irrigation missing",
+      "description": "{entity_id}, the entity of the irrigation {name}, no longer exists in Home Assistant. Smart Plants keeps the runs it has recorded and adds no more until you choose another entity or remove the irrigation."
     }
   },
   "selector": {

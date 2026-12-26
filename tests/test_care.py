@@ -13,6 +13,8 @@ from custom_components.smart_plants.care import (
     MAX_CARE_EVENTS,
     CareEvent,
     care_summary,
+    latest_care_event,
+    minimal_care_payload,
     ordered_events,
     parse_occurred_at,
 )
@@ -48,6 +50,69 @@ def _event(occurred: str = "2026-01-01T00:30:00+02:00") -> dict[str, Any]:
         "updated_at": "2026-01-03T00:00:00Z",
         "payload": {"note": None},
     }
+
+
+@pytest.mark.parametrize(
+    ("kind", "provenance", "eligible"),
+    [
+        ("watering", "manual", True),
+        ("watering", "sensor", True),
+        ("watering", "action", True),
+        ("watering", "automation", True),
+        ("fertilizing", "manual", True),
+        ("pruning", "action", True),
+        ("repotting", "manual", True),
+        ("pest_control", "automation", True),
+        ("task", "action", True),
+        ("note", "manual", False),
+        ("note", "action", False),
+    ],
+)
+def test_latest_care_event_eligibility(
+    kind: str, provenance: str, *, eligible: bool
+) -> None:
+    event = CareEvent.from_storage(
+        {
+            **_event(),
+            "kind": kind,
+            "provenance": provenance,
+            "payload": (
+                {"text": "Synthetic private note"}
+                if kind == "note"
+                else minimal_care_payload(kind, "Synthetic private care details")
+            ),
+            "task_id": "0e6e553af34c4d88864cc94a74f97dfa" if kind == "task" else None,
+        }
+    )
+    assert latest_care_event((event,)) is (event if eligible else None)
+
+
+def test_latest_care_event_uses_instant_then_id() -> None:
+    first = CareEvent.from_storage(
+        {
+            **_event("2026-01-01T01:00:00+01:00"),
+            "id": "0e6e553a-f34c-4d88-864c-c94a74f97dfa",
+        }
+    )
+    tied = CareEvent.from_storage(_event("2025-12-31T19:00:00-05:00"))
+    backfill = CareEvent.from_storage(
+        {
+            **_event("2026-01-01T02:00:00+03:00"),
+            "id": "1e6e553a-f34c-4d88-864c-c94a74f97dfa",
+        }
+    )
+    excluded = CareEvent.from_storage(
+        {
+            **_event("2026-01-03T00:00:00Z"),
+            "id": "2e6e553a-f34c-4d88-864c-c94a74f97dfa",
+            "kind": "note",
+            "payload": {"text": "Synthetic private note"},
+        }
+    )
+    assert latest_care_event(()) is None
+    assert latest_care_event((tied, first, excluded, backfill)) is first
+    assert latest_care_event((first, tied, backfill, excluded)) is first
+    assert latest_care_event((excluded, backfill, tied)) is tied
 
 
 def test_local_date_and_corrupt_events_fail_closed() -> None:
@@ -196,7 +261,7 @@ async def test_minor_ten_migration_adds_empty_history(
         },
     }
     loaded = await SmartPlantsStore(hass).async_load()
-    assert STORAGE_MINOR_VERSION == 23
+    assert STORAGE_MINOR_VERSION == 25
     assert loaded.plants["p"].care_events == ()
     assert hass_storage[STORAGE_KEY]["data"]["plants"][0]["care_events"] == []
 

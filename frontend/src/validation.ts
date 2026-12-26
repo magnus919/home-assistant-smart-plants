@@ -1,5 +1,6 @@
 // Validate untrusted wire data before it can enter reactive state. Optional role
 // editors have their own fail-closed validator; future roles remain opaque.
+import { validIrrigationCheck, validRainCheck, validWaterHistory, validWaterSource } from "./water-model.js";
 import { withinChars } from "./text.js";
 
 export const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -71,7 +72,7 @@ const monthRange = (v: unknown, keys: string[]) => object(v) && exactKeys(v, key
 const trimmed = (v: unknown, max: number) => text(v, max) && v === v.trim();
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 // Plant roles a reading task can follow; battery is device health, not care.
-const READING_ROLES = ["temperature", "humidity", "moisture", "illuminance", "conductivity", "soil_temperature", "co2"];
+const READING_ROLES = ["temperature", "humidity", "moisture", "illuminance", "conductivity", "soil_temperature", "co2", "water_presence"];
 function validReadingSource(v: unknown): boolean {
   if (!object(v)) return false;
   if (exactKeys(v, ["role"])) return READING_ROLES.includes(String(v.role));
@@ -88,6 +89,10 @@ function validSchedule(v: unknown): boolean {
   if (!object(v)) return false;
   if (v.kind === "yearly") return monthRange(v, ["kind", "start_month", "end_month"]);
   if (v.kind === "reading") {
+    if (object(v.source) && v.source.role === "water_presence") {
+      return exactKeys(v, ["kind", "source", "condition", "value", "unit", "for_minutes", "reset_value"]) && validReadingSource(v.source) &&
+        (v.condition === "is_wet" || v.condition === "is_dry") && v.value === null && v.unit === null && v.reset_value === null && integer(v.for_minutes, 0, 4320);
+    }
     return exactKeys(v, ["kind", "source", "condition", "value", "unit", "for_minutes", "reset_value"]) && validReadingSource(v.source) &&
       (v.condition === "below" || v.condition === "above") && finite(v.value) && (v.unit === null || text(v.unit, 32)) && integer(v.for_minutes, 0, 4320) && forecastSchedule(v) &&
       (v.reset_value === null || (finite(v.reset_value) && (v.condition === "below" ? v.reset_value >= v.value : v.reset_value <= v.value)));
@@ -324,6 +329,14 @@ export function validResponse(msg: Record<string, unknown>, v: unknown): boolean
     return object(previous) && Object.keys(previous).length === ids.length && ids.every(id => typeof id === "string" && id in previous) &&
       Object.values(previous).every(until => until === null || timestamp(until));
   }
+  // Rain and irrigation: sources and open questions are checked one by one when parsed, like care entries.
+  if (command === "smart_plants/water/sources") return Array.isArray(v.sources);
+  if (command === "smart_plants/water/check_rain_sensor") return validRainCheck(v);
+  if (command === "smart_plants/water/unclear") return Array.isArray(v.rises);
+  if (command === "smart_plants/water/check_irrigation") return validIrrigationCheck(v);
+  if (command === "smart_plants/water/set_rain_sensor" || command === "smart_plants/water/set_irrigation") return validWaterSource(v.source) && v.source.entity_id === msg.entity_id;
+  if (command === "smart_plants/water/history") return validWaterHistory(v);
+  if (command.startsWith("smart_plants/water/")) return Object.keys(v).length === 0;
   // Entries are validated one by one when parsed; malformed entries are dropped.
   if (command === "smart_plants/plants/overview") return Array.isArray(v.plants) && v.plants.every(object) && new Set(v.plants.map(p => (p as Record<string, unknown>).plant_id)).size === v.plants.length;
   // A created plant reports every role it was created with. A replayed request

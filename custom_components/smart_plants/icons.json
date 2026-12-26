@@ -30,6 +30,9 @@
       "last_watered": {
         "default": "mdi:watering-can-outline"
       },
+      "last_care": {
+        "default": "mdi:hand-heart-outline"
+      },
       "care_task_fertilize_next": {
         "default": "mdi:flask-outline"
       },

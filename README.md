@@ -36,7 +36,7 @@ Optional, when you need them:
 - **Notifications.** A daily plant report or a message when a plant needs water, set up from
   the panel.
 - **Snooze.** Mute a plant's alerts while you're on vacation.
-- **Winter values.** Separate thresholds for a rest period or a plant in dormant storage.
+- **Winter values.** Separate thresholds for a rest period or a plant in winter quarters.
 - **Species data from [OpenPlantBook](https://open.plantbook.io/).** Look up a species and
   review its targets before you apply them.
 

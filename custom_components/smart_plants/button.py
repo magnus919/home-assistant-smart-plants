@@ -9,8 +9,9 @@ Buttons log care with one press, for dashboards and wall switches:
   marks the task as done now, like **Mark as done** in the panel.
 
 All buttons are disabled by default. A press is stored with the ``action``
-provenance, the same as the ``smart_plants.log_care`` action, and fails with
-a translated error when the care cannot be saved.
+provenance, or ``automation`` when no person pressed it, the same as the
+``smart_plants.log_care`` action. It fails with a translated error when the care
+cannot be saved.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from .care import call_provenance
 from .care_entities import (
     TASK_SUFFIX_DONE,
     CareEntityLifecycle,
@@ -69,7 +71,6 @@ PLATFORM = "button"
 # Entities read local state and never call a device, so updates need no limit.
 PARALLEL_UPDATES = 0
 ROLE_WATERED: Final = "watered"
-ACTION_PROVENANCE: Final = "action"
 
 # Name of a "done" button whose task has its own name. The translated pattern
 # is used once the platform translations are loaded.
@@ -133,8 +134,11 @@ class _WateredButton(SmartPlantsButtonEntity):
         super().__init__(manager, plant_id, ROLE_WATERED, ROLE_WATERED)
 
     async def async_press(self) -> None:
+        # Of this press: Home Assistant sets it right before, and nothing waits
+        # in between.
+        provenance = call_provenance(self._context)
         await self._async_log(
-            watering_change(occurred_at=_now(), note=None, provenance=ACTION_PROVENANCE)
+            watering_change(occurred_at=_now(), note=None, provenance=provenance)
         )
 
 
@@ -205,7 +209,7 @@ class _CareTaskDoneButton(SmartPlantsButtonEntity):
                 self._task_id,
                 occurred_at=_now(),
                 note=None,
-                provenance=ACTION_PROVENANCE,
+                provenance=call_provenance(self._context),
             )
         )
 

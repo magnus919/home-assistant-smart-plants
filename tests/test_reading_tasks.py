@@ -871,3 +871,101 @@ async def test_diagnostics_describe_reading_tasks_without_details(
     assert FROST not in str(diagnostics)
     assert "Winter protection" not in str(diagnostics)
     await _unload(hass, entry)
+
+
+async def test_tray_change_starts_a_fresh_duration(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup(hass)
+    manager: SmartPlantsManager = entry.runtime_data.manager
+    plant = await manager.async_create_plant(name="Sundew")
+
+    async def assign(tray: str | None) -> None:
+        if tray:
+            hass.states.async_set(tray, "off", {"device_class": "moisture"})
+        await manager.async_set_role_sources(
+            plant.id,
+            role="water_presence",
+            expected_revision=manager.snapshot.plants[plant.id].revision,
+            sources=[{"entity_id": tray}] if tray else [],
+        )
+        await hass.async_block_till_done()
+
+    await assign("binary_sensor.mock_first")
+    task_id = await _create(
+        hass,
+        manager,
+        plant.id,
+        schedule=_reading(
+            source={"role": "water_presence"},
+            condition="is_dry",
+            value=None,
+            unit=None,
+            for_minutes=120,
+        ),
+        task_type="custom",
+    )
+    freezer.tick(timedelta(minutes=90))
+    await assign("binary_sensor.mock_second")
+    freezer.tick(timedelta(minutes=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _due_state(hass, plant.id, task_id).state == "off"
+    freezer.tick(timedelta(minutes=90))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _due_state(hass, plant.id, task_id).state == "on"
+    await assign(None)
+    assert _due_state(hass, plant.id, task_id).attributes["status"] == "no_reading"
+
+
+@pytest.mark.parametrize(
+    ("initial", "condition"), [("off", "is_dry"), ("on", "is_wet")]
+)
+async def test_quiet_tray_keeps_reading_for_two_days(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, initial: str, condition: str
+) -> None:
+    entry = await _setup(hass)
+    manager: SmartPlantsManager = entry.runtime_data.manager
+    plant = await manager.async_create_plant(name="Sundew")
+    tray = "binary_sensor.mock_tray"
+    attrs = {"device_class": "moisture"}
+    hass.states.async_set(tray, initial, attrs)
+    await manager.async_set_role_sources(
+        plant.id,
+        role="water_presence",
+        expected_revision=plant.revision,
+        sources=[{"entity_id": tray}],
+    )
+    await hass.async_block_till_done()
+    task_id = await _create(
+        hass,
+        manager,
+        plant.id,
+        task_type="custom",
+        schedule=_reading(
+            source={"role": "water_presence"},
+            condition=condition,
+            value=None,
+            unit=None,
+            for_minutes=48 * 60,
+        ),
+    )
+    for hours, status in [(24, "watching"), (23, "watching"), (1, "due")]:
+        freezer.tick(timedelta(hours=hours))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert _due_state(hass, plant.id, task_id).attributes["status"] == status
+    assert _due_state(hass, plant.id, task_id).state == "on"
+    opposite = "on" if initial == "off" else "off"
+    for state in ("unknown", "unavailable", None):
+        if state is None:
+            hass.states.async_remove(tray)
+        else:
+            hass.states.async_set(tray, state, attrs)
+        await hass.async_block_till_done()
+        assert _due_state(hass, plant.id, task_id).attributes["status"] == "no_reading"
+        hass.states.async_set(tray, opposite, attrs)
+        await hass.async_block_till_done()
+        assert _due_state(hass, plant.id, task_id).attributes["status"] == "watching"
+        assert _due_state(hass, plant.id, task_id).state == "off"
